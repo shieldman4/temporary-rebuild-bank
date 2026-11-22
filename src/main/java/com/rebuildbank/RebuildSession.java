@@ -27,6 +27,9 @@ public class RebuildSession
 {
 	public static final int TICK_MILLIS = 600;
 	public static final int COINS = ItemID.COINS;
+	public static final int PLATINUM = ItemID.PLATINUM;
+	/** One platinum token is worth 1,000 coins. */
+	public static final long PLATINUM_VALUE = 1000;
 
 	public interface Policy
 	{
@@ -261,6 +264,19 @@ public class RebuildSession
 	 * real bank, plus untradeables you started with that haven't been deposited yet (those
 	 * go to the locked section when deposited).
 	 */
+	/**
+	 * Coins you may spend on a Grand Exchange buy offer: coins (and platinum tokens) in the
+	 * temporary bank and in your inventory, minus coins you still owe your real bank and
+	 * coins already promised to offers the plugin hasn't seen leave the bank yet.
+	 */
+	public long geSpendable(long invCoins, long invPlatinum, long reserved)
+	{
+		long have = count(COINS) + invCoins + (count(PLATINUM) + invPlatinum) * PLATINUM_VALUE;
+		Map<Integer, Long> debt = getOwed();
+		long owedCoins = debt.getOrDefault(COINS, 0L) + debt.getOrDefault(PLATINUM, 0L) * PLATINUM_VALUE;
+		return Math.max(0, have - owedCoins - reserved);
+	}
+
 	public Map<Integer, Long> getOwed()
 	{
 		Map<Integer, Long> all = new HashMap<>(owed);

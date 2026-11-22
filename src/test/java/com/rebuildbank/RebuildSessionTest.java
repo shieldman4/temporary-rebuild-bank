@@ -470,4 +470,30 @@ public class RebuildSessionTest
 		assertEquals(600_000, PerduCosts.cost("avernic defender"));
 		assertEquals(-1, PerduCosts.cost("Coins"));
 	}
+
+	@Test
+	public void geBuysSpendOnlyTempAndInventoryCoins()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(COINS, 50_000_000), STRICT);
+		s.applyRealBank(bank(COINS, 51_000_000), STRICT); // deposited 1m
+		assertEquals(1_200_000, s.geSpendable(200_000, 0, 0));
+		assertEquals(900_000, s.geSpendable(200_000, 0, 300_000));
+		assertEquals(1_000_000 + 2_000, s.geSpendable(0, 2, 0)); // platinum tokens = 1,000 each
+
+		// the GE took 400k from the bank: it comes out of the temporary bank's coins
+		s.applyRealBank(bank(COINS, 50_600_000), STRICT);
+		assertEquals(600_000, s.count(COINS));
+		assertTrue(s.getOwed().isEmpty());
+	}
+
+	@Test
+	public void owedCoinsCantBeSpentOnTheGe()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.oweCarried(bank(COINS, 500_000), STRICT);
+		s.applyRealBank(bank(COINS, 50_000_000), STRICT);
+		assertEquals(0, s.geSpendable(500_000, 0, 0));
+		assertEquals(100_000, s.geSpendable(600_000, 0, 0));
+	}
 }

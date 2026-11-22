@@ -44,6 +44,7 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.SpriteID;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.ItemQuantityMode;
 import net.runelite.api.widgets.JavaScriptCallback;
@@ -105,6 +106,8 @@ public class RebuildBankPlugin extends Plugin
 	private static final String SEPARATOR_TEXT = "<col=ff9040>Temporary Bank label</col>";
 	private static final int SEPARATOR_COLOR = 0x726451;
 	private static final String UNLOCK_OPTION = "Unlock";
+	/** {@link VarbitID#GE_NEWOFFER_TYPE}: 0 = buy offer, 1 = sell offer. */
+	private static final int GE_OFFER_SELL = 1;
 	/** Every widget this plugin creates has a name starting with this. */
 	private static final String WIDGET_PREFIX = "<col=ff9040>Temporary Bank";
 	private static final String OWED_PREFIX = WIDGET_PREFIX + " owed ";
@@ -170,6 +173,8 @@ public class RebuildBankPlugin extends Plugin
 
 	/** Session for the logged in account, or null. Only touched on the client thread. */
 	private RebuildSession session;
+	/** Coins promised to GE buy offers that may come from the real bank, until the bank is next seen. */
+	private long geReserved;
 	/** RS profile the session belongs to, so it can still be saved after logout. */
 	private String profileKey;
 	private long ticksSinceSave;
@@ -271,6 +276,7 @@ public class RebuildBankPlugin extends Plugin
 			String oldItemName = session != null ? session.goalItemName : null;
 
 			session = RebuildSession.start(System.currentTimeMillis());
+			geReserved = 0;
 			// loot keys you already have aren't kills from this run
 			lootKeyCount = -1;
 			lootChestValued = false;
@@ -524,6 +530,7 @@ public class RebuildBankPlugin extends Plugin
 
 		boolean wasPending = session.baselinePending;
 		List<RebuildSession.Change> changes = session.applyRealBank(snapshot(e.getItemContainer()), policy());
+		geReserved = 0; // anything the GE took from the bank is in this snapshot now
 		if (wasPending)
 		{
 			chat("Starting point recorded. Your temporary bank is empty and the timer is running.");
@@ -577,6 +584,11 @@ public class RebuildBankPlugin extends Plugin
 	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked e)
 	{
+		if (e.getParam1() == InterfaceID.GeOffers.SETUP_CONFIRM)
+		{
+			checkGeBuy(e);
+			return;
+		}
 		String option = e.getMenuOption() == null ? null : Text.removeTags(e.getMenuOption());
 		if (e.getParam1() == InterfaceID.Bankmain.POTIONSTORE_ITEMS && option != null && option.startsWith("Withdraw")
 			&& session != null && !session.baselinePending && config.showRebuildView())
@@ -643,6 +655,41 @@ public class RebuildBankPlugin extends Plugin
 			+ (oneClick
 				? "use Withdraw-" + allowed + "."
 				: "use Withdraw-X and type " + allowed + "."), true);
+	}
+
+	/**
+	 * Confirming a Grand Exchange buy offer: block it if it costs more than the coins you can
+	 * spend (inventory + temporary bank). Since the Sept 2026 GE update the game can take the
+	 * payment from your bank, and the plugin only sees that the next time the bank opens, so
+	 * the part that may come from the bank is set aside until then.
+	 */
+	private void checkGeBuy(MenuOptionClicked e)
+	{
+		if (session == null || session.baselinePending || !config.limitGeBuys()
+			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) == GE_OFFER_SELL)
+		{
+			return;
+		}
+		long price = client.getVarpValue(VarPlayerID.GE_NEWOFFER_PRICE);
+		long qty = client.getVarbitValue(VarbitID.GE_NEWOFFER_QUANTITY);
+		long cost = price * qty;
+		ItemContainer inv = client.getItemContainer(InventoryID.INV);
+		long invCoins = inv != null ? inv.count(ItemID.COINS) : 0;
+		long invPlatinum = inv != null ? inv.count(ItemID.PLATINUM) : 0;
+		long spendable = session.geSpendable(invCoins, invPlatinum, geReserved);
+		log.debug("GE buy confirm: {} x {} = {}, spendable {}, reserved {}", qty, price, cost, spendable, geReserved);
+		if (cost <= 0)
+		{
+			return;
+		}
+		if (cost > spendable)
+		{
+			e.consume();
+			chat("This offer costs " + Amounts.format(cost) + " coins, but you can only spend "
+				+ Amounts.format(spendable) + " (your inventory + temporary bank). Coins in your real bank can't be used.", true);
+			return;
+		}
+		geReserved += Math.max(0, cost - invCoins - invPlatinum * RebuildSession.PLATINUM_VALUE);
 	}
 
 	// ------------------------------------------------------------------ player kills

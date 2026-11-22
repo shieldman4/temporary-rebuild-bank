@@ -44,10 +44,23 @@ public interface RebuildBankConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "limitGeBuys",
+		name = "Limit GE buys",
+		description = "Blocks confirming a Grand Exchange buy offer that costs more than the coins you can spend: "
+			+ "coins in your inventory and temporary bank, minus any coins you owe your real bank.<br>"
+			+ "If the GE takes coins from your bank, they come out of your temporary bank's coins.",
+		position = 3
+	)
+	default boolean limitGeBuys()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "valueUntradeables",
 		name = "Value untradeables",
 		description = "Count untradeable items in your temporary bank at their high alch value (otherwise 0 gp)",
-		position = 3
+		position = 4
 	)
 	default boolean valueUntradeables()
 	{
@@ -63,7 +76,7 @@ public interface RebuildBankConfig extends Config
 			+ "Untradeables you start with are locked like the ones in your bank once you deposit them.<br>"
 			+ "Off: everything you start with is yours and counts as progress.<br>"
 			+ "Untradeables you get during the run are always yours.",
-		position = 4
+		position = 5
 	)
 	default boolean carriedAreBorrowed()
 	{
@@ -74,7 +87,7 @@ public interface RebuildBankConfig extends Config
 		keyName = "chatMessages",
 		name = "Chat messages",
 		description = "Show chat messages for deposits, withdrawals and rule breaks",
-		position = 5
+		position = 6
 	)
 	default boolean chatMessages()
 	{
@@ -85,7 +98,7 @@ public interface RebuildBankConfig extends Config
 		keyName = "notifyGoal",
 		name = "Notify on goal",
 		description = "Send a notification when the goal is reached",
-		position = 6
+		position = 7
 	)
 	default boolean notifyGoal()
 	{
