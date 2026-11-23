@@ -48,7 +48,8 @@ public interface RebuildBankConfig extends Config
 		name = "Limit GE buys",
 		description = "Blocks confirming a Grand Exchange buy offer that costs more than the coins you can spend: "
 			+ "coins in your inventory and temporary bank, minus any coins you owe your real bank.<br>"
-			+ "If the GE takes coins from your bank, they come out of your temporary bank's coins.",
+			+ "If the GE takes coins from your bank, they come out of your temporary bank's coins.<br>"
+			+ "Only while you're viewing your temporary bank - in the real bank view, GE offers aren't limited.",
 		position = 3
 	)
 	default boolean limitGeBuys()
@@ -114,7 +115,7 @@ public interface RebuildBankConfig extends Config
 			+ "Locked: they can't be unlocked at all.<br>"
 			+ "Free: right-click them in the bank and choose Unlock, for free.<br>"
 			+ "Perdu price: pay once per item what Perdu charges to repair/replace it.<br>"
-			+ "Custom price: pay once per item the amount you set below.<br>"
+			+ "Custom price: pay once per item the price in your unlock list.<br>"
 			+ "Paid only with coins in your temporary bank - the coins in your real bank are never used "
 			+ "and stay where they are.<br>"
 			+ "Untradeables you get during the run are always yours.",
@@ -133,10 +134,12 @@ public interface RebuildBankConfig extends Config
 			+ "Perdu items: things Perdu repairs or sells back (fire/infernal cape, defenders, void, god capes...).<br>"
 			+ "Combat gear: any untradeable gear with combat stats (adds skillcapes, cosmetic defenders...).<br>"
 			+ "Everything: every untradeable, including quest items and clue junk (not recommended).<br>"
-			+ "Rune pouches are always offered (you can only own one); at Perdu price they cost a rune pouch note on the GE.<br>"
+			+ "Only my unlock list: just the items you list below, nothing else.<br>"
+			+ "Items in your unlock list are always unlockable, whichever preset you pick.<br>"
+			+ "Rune pouches are offered with every preset except 'Only my unlock list' (you can only own one).<br>"
 			+ "Charged, degraded or combined versions of tradeable gear (tentacle, bowfa, crystal armour, degraded "
 			+ "barrows, charged chainmace/Tumeken's shadow...) are never untradeables - they count as normal items.",
-		position = 14,
+		position = 12,
 		section = untradeableSection
 	)
 	default UntradeableFilter untradeableFilter()
@@ -146,22 +149,24 @@ public interface RebuildBankConfig extends Config
 
 	@ConfigItem(
 		keyName = "untradeableAlwaysAllow",
-		name = "Always allow",
-		description = "Untradeables to offer even if they aren't combat gear, comma separated. "
-			+ "A trailing * matches any ending, e.g. Graceful*",
-		position = 15,
+		name = "My unlock list",
+		description = "Untradeables that are always unlockable, one per line. Add a price to use with "
+			+ "Unlock cost 'Custom price', e.g.<br>Fire cape: 1m<br>Infernal cape: 5m<br>Graceful*<br>"
+			+ "A trailing * matches any ending. Items without a price cost the 'Cost for other items'.",
+		position = 13,
 		section = untradeableSection
 	)
 	default String untradeableAlwaysAllow()
 	{
-		return "";
+		return "Fire cape: 1m\nInfernal cape: 5m";
 	}
 
 	@ConfigItem(
 		keyName = "untradeableNeverAllow",
-		name = "Never allow",
-		description = "Untradeables to never offer, comma separated. A trailing * matches any ending.",
-		position = 16,
+		name = "Never unlockable",
+		description = "Untradeables that can never be unlocked, comma separated or one per line. "
+			+ "A trailing * matches any ending. Wins over everything else.",
+		position = 14,
 		section = untradeableSection
 	)
 	default String untradeableNeverAllow()
@@ -170,23 +175,11 @@ public interface RebuildBankConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "customUntradeableCosts",
-		name = "Custom costs",
-		description = "One per line, e.g.<br>Fire cape: 1m<br>Infernal cape: 5m<br>Used when Unlock cost is 'Custom price'.",
-		position = 12,
-		section = untradeableSection
-	)
-	default String customUntradeableCosts()
-	{
-		return "Fire cape: 1m\nInfernal cape: 5m";
-	}
-
-	@ConfigItem(
 		keyName = "defaultUntradeableCost",
 		name = "Cost for other items",
-		description = "Unlock cost for items not in your custom list (Custom price) or that Perdu doesn't handle "
-			+ "(Perdu price). Accepts 1m, 500k etc.",
-		position = 13,
+		description = "Unlock cost for items without a price in your unlock list (Custom price) or that Perdu "
+			+ "doesn't handle (Perdu price). Accepts 1m, 500k etc.",
+		position = 15,
 		section = untradeableSection
 	)
 	default String defaultUntradeableCost()
@@ -198,8 +191,8 @@ public interface RebuildBankConfig extends Config
 
 	@ConfigItem(
 		keyName = "showOverlay",
-		name = "Show in-game timer",
-		description = "Show the timer and stats as an overlay in the game",
+		name = "Show overlay",
+		description = "Show the timer and stats overlay in the game. Choose the lines below.",
 		position = 21,
 		section = overlaySection
 	)
@@ -223,13 +216,87 @@ public interface RebuildBankConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "overlayShowStats",
-		name = "Show value, GP/hr and PKs",
-		description = "Also show net value, GP/hr, PK stats and goal progress in the overlay",
+		keyName = "overlayTimeLeft",
+		name = "Time left",
+		description = "Time left on your time limit (only when one is set in the side panel). "
+			+ "The overlay still flashes when time runs out.",
 		position = 23,
 		section = overlaySection
 	)
-	default boolean overlayShowStats()
+	default boolean overlayTimeLeft()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "overlayElapsed",
+		name = "Elapsed time",
+		description = "In-game time since you pressed Start",
+		position = 24,
+		section = overlaySection
+	)
+	default boolean overlayElapsed()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "overlayGoal",
+		name = "Goal",
+		description = "How to show your goal: hidden, a percentage, the value (e.g. 12.5m / 50m), or both. "
+			+ "Only shown when you have a goal.",
+		position = 25,
+		section = overlaySection
+	)
+	default GoalDisplay overlayGoal()
+	{
+		return GoalDisplay.BOTH;
+	}
+
+	@ConfigItem(
+		keyName = "overlayNetValue",
+		name = "Net value",
+		description = "Temporary bank value minus anything owed",
+		position = 26,
+		section = overlaySection
+	)
+	default boolean overlayNetValue()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "overlayGpHr",
+		name = "GP/hr",
+		description = "Net value per hour of in-game time",
+		position = 27,
+		section = overlaySection
+	)
+	default boolean overlayGpHr()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "overlayOwed",
+		name = "Owed",
+		description = "Value you owe your real bank (only when there is any)",
+		position = 28,
+		section = overlaySection
+	)
+	default boolean overlayOwed()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "overlayPks",
+		name = "PK stats",
+		description = "Player kills and average kill value (only after your first PK)",
+		position = 29,
+		section = overlaySection
+	)
+	default boolean overlayPks()
 	{
 		return true;
 	}

@@ -15,6 +15,7 @@ class TimerOverlay extends OverlayPanel
 {
 	private static final Color FLASH_COLOR = new Color(170, 20, 20, 200);
 	private static final long FLASH_PERIOD_MS = 1000; // 1s on, 1s off
+	private static final int WIDE = 160;
 
 	private final RebuildBankPlugin plugin;
 	private final RebuildBankConfig config;
@@ -42,6 +43,7 @@ class TimerOverlay extends OverlayPanel
 		boolean overTime = limitSecs > 0 && elapsedSecs >= limitSecs;
 		boolean flashOn = overTime && !s.isComplete() && (System.currentTimeMillis() / FLASH_PERIOD_MS) % 2 == 0;
 
+		panelComponent.setPreferredSize(new Dimension(ComponentConstants.STANDARD_WIDTH, 0));
 		panelComponent.setBackgroundColor(flashOn ? FLASH_COLOR : ComponentConstants.STANDARD_BACKGROUND_COLOR);
 		panelComponent.getChildren().add(TitleComponent.builder()
 			.text("Rebuild Bank")
@@ -54,7 +56,36 @@ class TimerOverlay extends OverlayPanel
 			return super.render(graphics);
 		}
 
-		if (plugin.getCachedOwedValue() > 0)
+		if (limitSecs > 0 && config.overlayTimeLeft())
+		{
+			String left = overTime
+				? "+" + RebuildSession.formatSeconds(elapsedSecs - limitSecs)
+				: RebuildSession.formatSeconds(limitSecs - elapsedSecs);
+			line(overTime ? "Time's up" : "Time left", left, overTime ? Color.RED : Color.WHITE);
+		}
+		if (config.overlayElapsed())
+		{
+			line("Elapsed", RebuildSession.formatSeconds(elapsedSecs), Color.WHITE);
+		}
+		GoalDisplay goal = config.overlayGoal();
+		if (s.hasGoal() && goal != GoalDisplay.OFF)
+		{
+			if (goal == GoalDisplay.BOTH)
+			{
+				// "12.5m / 50m (25%)" doesn't fit the standard overlay width
+				panelComponent.setPreferredSize(new Dimension(WIDE, 0));
+			}
+			line("Goal", goalText(s, goal), s.isComplete() ? Color.GREEN : Color.WHITE);
+		}
+		if (config.overlayNetValue())
+		{
+			line("Net value", Amounts.shortFormat(plugin.getCachedNetValue()), Color.WHITE);
+		}
+		if (config.overlayGpHr())
+		{
+			line("GP/hr", Amounts.shortFormat(RebuildSession.gpPerHour(plugin.getCachedNetValue(), s.challengeTicks())), Color.WHITE);
+		}
+		if (config.overlayOwed() && plugin.getCachedOwedValue() > 0)
 		{
 			panelComponent.getChildren().add(LineComponent.builder()
 				.left("Owed")
@@ -63,54 +94,43 @@ class TimerOverlay extends OverlayPanel
 				.rightColor(Color.RED)
 				.build());
 		}
-
-		if (limitSecs > 0)
+		if (config.overlayPks() && s.pkKills > 0)
 		{
-			String left = overTime
-				? "+" + RebuildSession.formatSeconds(elapsedSecs - limitSecs)
-				: RebuildSession.formatSeconds(limitSecs - elapsedSecs);
-			panelComponent.getChildren().add(LineComponent.builder()
-				.left(overTime ? "Time's up" : "Time left")
-				.right(left)
-				.rightColor(overTime ? Color.RED : Color.WHITE)
-				.build());
-		}
-		panelComponent.getChildren().add(LineComponent.builder()
-			.left("Elapsed")
-			.right(RebuildSession.formatSeconds(elapsedSecs))
-			.build());
-
-		if (config.overlayShowStats())
-		{
-			panelComponent.getChildren().add(LineComponent.builder()
-				.left("Net value")
-				.right(Amounts.shortFormat(plugin.getCachedNetValue()))
-				.build());
-			panelComponent.getChildren().add(LineComponent.builder()
-				.left("GP/hr")
-				.right(Amounts.shortFormat(RebuildSession.gpPerHour(plugin.getCachedNetValue(), s.challengeTicks())))
-				.build());
-			if (s.pkKills > 0)
-			{
-				panelComponent.getChildren().add(LineComponent.builder()
-					.left("PKs")
-					.right(Long.toString(s.pkKills))
-					.build());
-				panelComponent.getChildren().add(LineComponent.builder()
-					.left("Avg kill")
-					.right(Amounts.shortFormat(s.averageKillValue()))
-					.build());
-			}
-			if (s.hasGoal())
-			{
-				long pct = Math.max(0, Math.min(100, plugin.getCachedGoalProgress() * 100 / s.goalTarget));
-				panelComponent.getChildren().add(LineComponent.builder()
-					.left("Goal")
-					.right(s.isComplete() ? "Done!" : pct + "%")
-					.rightColor(s.isComplete() ? Color.GREEN : Color.WHITE)
-					.build());
-			}
+			line("PKs", Long.toString(s.pkKills), Color.WHITE);
+			line("Avg kill", Amounts.shortFormat(s.averageKillValue()), Color.WHITE);
 		}
 		return super.render(graphics);
+	}
+
+	private void line(String left, String right, Color rightColor)
+	{
+		panelComponent.getChildren().add(LineComponent.builder()
+			.left(left)
+			.right(right)
+			.rightColor(rightColor)
+			.build());
+	}
+
+	/** "12.5m / 50m", "25%" or "12.5m / 50m (25%)"; for an item goal the numbers are item counts. */
+	static String goalText(long progress, long target, boolean complete, GoalDisplay display)
+	{
+		long pct = target <= 0 ? 0 : Math.max(0, Math.min(100, progress * 100 / target));
+		String value = Amounts.shortFormat(Math.min(progress, target)) + " / " + Amounts.shortFormat(target);
+		String percent = complete ? "Done!" : pct + "%";
+		switch (display)
+		{
+			case VALUE:
+				return complete ? value + " Done!" : value;
+			case BOTH:
+				return value + " (" + percent + ")";
+			case PERCENT:
+			default:
+				return percent;
+		}
+	}
+
+	private String goalText(RebuildSession s, GoalDisplay display)
+	{
+		return goalText(plugin.getCachedGoalProgress(), s.goalTarget, s.isComplete(), display);
 	}
 }

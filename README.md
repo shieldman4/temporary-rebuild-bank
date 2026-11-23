@@ -31,16 +31,18 @@ Untradeables already in your bank sit **locked** below a divider at the bottom o
   - *Locked*: they can't be unlocked.
   - *Free*: unlocking costs nothing.
   - *Perdu price*: unlocking costs what Perdu charges to repair or replace the item (e.g. fire cape 150k, avernic defender 600k).
-  - *Custom price*: set your own costs, one per line (`Fire cape: 1m`).
+  - *Custom price*: each item costs the price you give it in **My unlock list** (`Fire cape: 1m`).
 - You pay **once per item type**. That unlocks the whole stack for the rest of the run.
 - Costs are paid **only with coins in your temporary bank**. Coins in your real bank are never used and stay where they are. If you can't afford it, the unlock is refused.
 - **Unlockable items** preset:
   - *Perdu items*: things Perdu repairs or sells back (fire/infernal cape, defenders, void, god capes...).
   - *Combat gear* (default): any untradeable gear with combat stats, which adds skillcapes, cosmetic defenders and similar.
   - *Everything*: all untradeables, including quest items (not recommended).
-- **Rune pouch:** always offered in the untradeables section, whatever the preset, since you can only own one. With *Perdu price* it costs whatever a **rune pouch note** sells for on the Grand Exchange (a divine rune pouch adds a Thread of Elidinis); with *Custom price* it uses your amount if listed, otherwise the note price.
+  - *Only my unlock list*: nothing except the items in **My unlock list**. Use this to pick exactly which untradeables can come back.
+- **Rune pouch:** offered with every preset except *Only my unlock list* (add it to your list there), since you can only own one. With *Perdu price* it costs whatever a **rune pouch note** sells for on the Grand Exchange (a divine rune pouch adds a Thread of Elidinis); with *Custom price* it uses your amount if listed, otherwise the note price.
 - **Looting bag:** always part of your temporary bank, never locked or owed. You can only own one, so otherwise you could never get another during the run.
-- **Always allow** / **Never allow** lists adjust any preset. Names are comma separated, and a trailing `*` matches any ending, e.g. `Graceful*`.
+- **My unlock list**: items that are always unlockable, whatever the preset. Put one item per line, optionally with a price for *Custom price* (`Fire cape: 1m`). A trailing `*` matches any ending, e.g. `Graceful*`. Items without a price cost the **Cost for other items** amount.
+- **Never unlockable**: items that can never be unlocked. This list wins over everything else.
 - **Untradeables you get during the run are yours.** A fire cape you earn, or moonclan gear you buy on Lunar Isle, goes straight into your temporary bank when deposited, with no unlock needed. Untradeables you already had when you pressed Start, carried or worn, are pre-run items: once deposited they join the locked section and follow your **Unlock cost** setting.
 - **Charged, degraded or combined versions of tradeable gear** (abyssal tentacle, bowfa, crystal armour, degraded barrows, charged Tumeken's shadow...) are treated as normal items and valued from their tradeable parts.
 
@@ -50,7 +52,7 @@ Untradeables already in your bank sit **locked** below a divider at the bottom o
 - **Goals**: temporary bank value, coins, or a quantity of any item. The side panel shows a progress bar. Reaching the goal stops the timer and sends a chat message and notification with your time and GP/hr.
 - **In-game timer**: counts in-game time only (game ticks), and pauses while you're logged out.
 - **Time limit**: set it in the side panel (minutes, 0 = none).
-- **Timer overlay**: time left on your time limit, time elapsed, net value, GP/hr, goal progress and PK stats. It flashes slowly red when the time limit runs out. Hold Alt and drag to move it.
+- **Timer overlay**: pick the lines you want: time left, elapsed time, goal, net value, GP/hr, owed and PK stats. Each one can be turned on or off. The goal can be shown as a percentage, a value (`12.50M / 50.00M`) or both. The overlay flashes slowly red when the time limit runs out. Hold Alt and drag to move it.
 - **Player kills**: once you get a PK, the number of kills and the average kill value are shown. Kills with ground loot and kills with loot keys both count; a loot key's value is added when you open the loot chest.
 - **GP/hr** = net value ÷ in-game time. **Net value** = what your temporary bank is worth minus anything owed to your real bank (never below 0), so items bought with real-bank coins don't count until you pay them back.
 
@@ -59,7 +61,7 @@ Untradeables already in your bank sit **locked** below a divider at the bottom o
 ### Other settings
 - **Buy from hidden bank**: allows withdrawing tradeables from your real bank, paying their GE price with temporary bank coins. Only as many as your coins can pay for; anything beyond that is owed. Coins themselves can never be bought.
 - **Starting items are owed** (on by default): everything you're wearing or carrying when you press Start, including what's in your looting bag, is pre-run stuff. Tradeables came from your real bank, so they show as owed (in red) until you deposit them back. Eating, spending or dropping them keeps them owed until you replace them. Untradeables you start with show as owed too; once you deposit them they join the locked section, like the ones already in your bank. Turn it off and everything you start with is yours and counts as progress. For a clean start, bank your inventory, gear and looting bag first.
-- **Limit GE buys** (on by default): you can't confirm a Grand Exchange buy offer that costs more than the coins you can spend, meaning coins in your inventory plus your temporary bank, minus any coins you still owe your real bank. If the GE takes the payment from your bank, it comes out of your temporary bank's coins. Items you collect to the bank count as deposits, like anything else. The plugin only sees bank coins move the next time you open your bank, so until then it keeps the bank part of your recent offers set aside. Tip: keep the coins for an offer in your inventory, as Jagex recommends, so platinum tokens in your real bank never get swapped.
+- **Limit GE buys** (on by default, temporary bank view only): you can't confirm a Grand Exchange buy offer that costs more than the coins you can spend, meaning coins in your inventory plus your temporary bank, minus any coins you still owe your real bank. If the GE takes the payment from your bank, it comes out of your temporary bank's coins. Items you collect to the bank count as deposits, like anything else. The plugin only sees bank coins move the next time you open your bank, so until then it keeps the bank part of your recent offers set aside. Tip: keep the coins for an offer in your inventory, as Jagex recommends, so platinum tokens in your real bank never get swapped.
 - **Value untradeables**: counts untradeables at their high alch value. When off, they count as 0 gp.
 
 ### Logging in and out

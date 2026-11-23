@@ -8,6 +8,17 @@ To look at or restore an old version, see "Backups and restoring" in the develop
 ### Added
 - **Limit GE buys** setting (on by default). Confirming a Grand Exchange buy offer is blocked when it costs more than the coins you can spend: inventory coins + temporary bank coins (platinum tokens count as 1,000), minus coins still owed to the real bank. Sell offers are never blocked.
 - If the GE takes payment from the bank (possible since the 30 Sep 2026 game update), that part of the offer is set aside until the bank is next opened. That stops two offers in a row from spending the same temp coins twice.
+- The GE limit only applies in the temporary bank view, like withdraw blocking. The real bank view isn't limited.
+- **Only my unlock list** preset for "Unlockable items": only the items you list can be unlocked.
+- **Customizable overlay**: separate on/off switches for time left, elapsed time, net value, GP/hr, owed and PK stats. The goal can be shown hidden, as a percentage, as a value, or both. The goal no longer depends on the other stats being on.
+
+### Changed
+- "Always allow" and "Custom costs" are merged into one **My unlock list**: one item per line, with an optional price (`Fire cape: 1m`). Listed items are always unlockable, and their price is used with *Custom price*. "Always allow" is renamed to "My unlock list" and "Never allow" to "Never unlockable".
+- Rune pouches are no longer offered automatically with *Only my unlock list*. Add them to the list.
+
+### Migration
+- Existing "Custom costs" entries are moved into My unlock list automatically. A name already in the list keeps the list's version.
+- If "Show value, GP/hr and PKs" was off, net value, GP/hr, PK stats and the goal start off too.
 
 ### Notes
 - Coins the GE takes from the bank already came out of temporary bank coins first, with anything beyond that becoming owed. That hasn't changed and is now covered by a unit test.

@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
@@ -216,6 +215,7 @@ public class RebuildBankPlugin extends Plugin
 	{
 		// Fill in any settings missing from the active RuneLite profile (e.g. a newly
 		// created one), otherwise the config panel can't show the dropdowns.
+		migrateConfig();
 		configManager.setDefaultConfiguration(config, false);
 		panel = new RebuildBankPanel(this, config.showRebuildView(), config.timeLimitMinutes());
 		navButton = NavigationButton.builder()
@@ -416,6 +416,7 @@ public class RebuildBankPlugin extends Plugin
 	public void onProfileChanged(ProfileChanged e)
 	{
 		// switching RuneLite settings profiles: make sure this profile has our defaults too
+		migrateConfig();
 		configManager.setDefaultConfiguration(config, false);
 		RebuildBankPanel p = panel;
 		if (p != null)
@@ -665,7 +666,7 @@ public class RebuildBankPlugin extends Plugin
 	 */
 	private void checkGeBuy(MenuOptionClicked e)
 	{
-		if (session == null || session.baselinePending || !config.limitGeBuys()
+		if (session == null || session.baselinePending || !config.limitGeBuys() || !config.showRebuildView()
 			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) == GE_OFFER_SELL)
 		{
 			return;
@@ -863,7 +864,7 @@ public class RebuildBankPlugin extends Plugin
 			}
 		}
 		else if (e.getKey().startsWith("untradeable") || "valueUntradeables".equals(e.getKey())
-			|| "customUntradeableCosts".equals(e.getKey()) || "defaultUntradeableCost".equals(e.getKey()))
+			|| "defaultUntradeableCost".equals(e.getKey()))
 		{
 			clientThread.invokeLater(() ->
 			{
@@ -1335,17 +1336,43 @@ public class RebuildBankPlugin extends Plugin
 
 	// ------------------------------------------------------------------ helpers
 
+	/**
+	 * One-time moves of settings from older versions, so nobody loses what they set:
+	 * 1.0 "Custom costs" are folded into the unlock list, and 1.0's single
+	 * "Show value, GP/hr and PKs" switch becomes the separate overlay lines.
+	 */
+	private void migrateConfig()
+	{
+		final String group = RebuildBankConfig.GROUP;
+		String oldCosts = configManager.getConfiguration(group, "customUntradeableCosts");
+		if (oldCosts != null)
+		{
+			String list = configManager.getConfiguration(group, "untradeableAlwaysAllow");
+			configManager.setConfiguration(group, "untradeableAlwaysAllow", UnlockList.merge(list, oldCosts));
+			configManager.unsetConfiguration(group, "customUntradeableCosts");
+		}
+		String oldStats = configManager.getConfiguration(group, "overlayShowStats");
+		if (oldStats != null)
+		{
+			if ("false".equals(oldStats))
+			{
+				configManager.setConfiguration(group, "overlayNetValue", false);
+				configManager.setConfiguration(group, "overlayGpHr", false);
+				configManager.setConfiguration(group, "overlayPks", false);
+				configManager.setConfiguration(group, "overlayGoal", GoalDisplay.OFF);
+			}
+			configManager.unsetConfiguration(group, "overlayShowStats");
+		}
+	}
+
 	private RebuildSession.Policy policy()
 	{
 		final UntradeableMode mode = config.untradeableMode();
 		final UntradeableFilter filter = config.untradeableFilter();
-		final List<String> always = nameList(config.untradeableAlwaysAllow());
-		final List<String> never = nameList(config.untradeableNeverAllow());
+		final UnlockList mine = UnlockList.parse(config.untradeableAlwaysAllow());
+		final UnlockList never = UnlockList.parse(config.untradeableNeverAllow());
 		final boolean buyTradeables = config.buyTradeables();
 		final long fallback = Math.max(0, Amounts.parse(config.defaultUntradeableCost()));
-		final Map<String, Long> custom = mode == UntradeableMode.CUSTOM
-			? PerduCosts.parseCustom(config.customUntradeableCosts())
-			: java.util.Collections.emptyMap();
 		return new RebuildSession.Policy()
 		{
 			@Override
@@ -1366,11 +1393,19 @@ public class RebuildBankPlugin extends Plugin
 			public boolean isUnlockable(int itemId)
 			{
 				String name = itemManager.getItemComposition(itemId).getName();
-				if (matches(never, name))
+				if (never.contains(name))
 				{
 					return false;
 				}
-				if (matches(always, name) || runePouchCost(itemId) >= 0)
+				if (mine.contains(name))
+				{
+					return true; // the player's own list beats every preset
+				}
+				if (filter == UntradeableFilter.MY_LIST)
+				{
+					return false;
+				}
+				if (runePouchCost(itemId) >= 0)
 				{
 					return true; // rune pouches are always offered: you can only own one
 				}
@@ -1404,7 +1439,8 @@ public class RebuildBankPlugin extends Plugin
 						long perdu = PerduCosts.cost(name);
 						return perdu >= 0 ? perdu : otherwise;
 					case CUSTOM:
-						return custom.getOrDefault(name.toLowerCase(Locale.ROOT), otherwise);
+						long listed = mine.price(name);
+						return listed >= 0 ? listed : otherwise;
 					default:
 						return 0;
 				}
@@ -1463,37 +1499,6 @@ public class RebuildBankPlugin extends Plugin
 		return e.getAstab() != 0 || e.getAslash() != 0 || e.getAcrush() != 0 || e.getAmagic() != 0 || e.getArange() != 0
 			|| e.getDstab() != 0 || e.getDslash() != 0 || e.getDcrush() != 0 || e.getDmagic() != 0 || e.getDrange() != 0
 			|| e.getStr() != 0 || e.getRstr() != 0 || e.getMdmg() != 0 || e.getPrayer() != 0;
-	}
-
-	/** "Graceful*, Barrows gloves" -> patterns; a trailing * matches any ending. */
-	private static List<String> nameList(String text)
-	{
-		List<String> out = new ArrayList<>();
-		if (text != null)
-		{
-			for (String part : text.split("[\\n,;]"))
-			{
-				String t = part.trim().toLowerCase(Locale.ROOT);
-				if (!t.isEmpty())
-				{
-					out.add(t);
-				}
-			}
-		}
-		return out;
-	}
-
-	private static boolean matches(List<String> patterns, String name)
-	{
-		String n = name.toLowerCase(Locale.ROOT);
-		for (String p : patterns)
-		{
-			if (p.endsWith("*") ? n.startsWith(p.substring(0, p.length() - 1)) : n.equals(p))
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/** Value of one item in the temporary bank. */

@@ -5,7 +5,8 @@ public enum UntradeableFilter
 {
 	PERDU("Perdu items"),
 	COMBAT("Combat gear"),
-	ALL("Everything");
+	ALL("Everything"),
+	MY_LIST("Only my unlock list");
 
 	private final String label;
 

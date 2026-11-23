@@ -305,20 +305,52 @@ public class RebuildSessionTest
 		assertEquals(1_234_567, Amounts.parse("1,234,567"));
 		assertEquals(-1, Amounts.parse("abc"));
 
-		Map<String, Long> custom = PerduCosts.parseCustom("Fire cape: 1m\nInfernal cape=5m, Fighter torso: 250k");
-		assertEquals(Long.valueOf(1_000_000), custom.get("fire cape"));
-		assertEquals(Long.valueOf(5_000_000), custom.get("infernal cape"));
-		assertEquals(Long.valueOf(250_000), custom.get("fighter torso"));
+		UnlockList list = UnlockList.parse("Fire cape: 1m\nInfernal cape=5m, Fighter torso: 250k");
+		assertEquals(1_000_000, list.price("Fire cape"));
+		assertEquals(5_000_000, list.price("infernal cape"));
+		assertEquals(250_000, list.price("Fighter torso"));
 	}
 
 	@Test
 	public void customCostsKeepCommasInsideNumbers()
 	{
 		// the reported bug: "1,000,000" used to become 1 gp
-		Map<String, Long> custom = PerduCosts.parseCustom("Fire cape: 1,000,000, Infernal cape: 5,500,000\nVoid knight top: 750,000");
-		assertEquals(Long.valueOf(1_000_000), custom.get("fire cape"));
-		assertEquals(Long.valueOf(5_500_000), custom.get("infernal cape"));
-		assertEquals(Long.valueOf(750_000), custom.get("void knight top"));
+		UnlockList list = UnlockList.parse("Fire cape: 1,000,000, Infernal cape: 5,500,000\nVoid knight top: 750,000");
+		assertEquals(1_000_000, list.price("Fire cape"));
+		assertEquals(5_500_000, list.price("Infernal cape"));
+		assertEquals(750_000, list.price("Void knight top"));
+	}
+
+	@Test
+	public void unlockListNamesPricesAndWildcards()
+	{
+		UnlockList list = UnlockList.parse("Graceful*: 50k\nGraceful hood: 10k\nBarrows gloves, Rune pouch");
+		assertTrue(list.contains("Graceful top"));
+		assertTrue(list.contains("barrows gloves"));
+		assertTrue(list.contains("Rune pouch"));
+		assertFalse(list.contains("Fire cape"));
+		assertEquals(10_000, list.price("Graceful hood")); // exact name beats the * pattern
+		assertEquals(50_000, list.price("Graceful legs"));
+		assertEquals(-1, list.price("Barrows gloves")); // listed without a price
+		assertTrue(UnlockList.parse("  ").isEmpty());
+	}
+
+	@Test
+	public void oldCustomCostsMergeIntoTheUnlockList()
+	{
+		assertEquals("Fire cape: 1m\nInfernal cape: 5m", UnlockList.merge("", "Fire cape: 1m\nInfernal cape: 5m"));
+		// names already in the list keep the player's version
+		assertEquals("Fire cape: 2m\nInfernal cape: 5m", UnlockList.merge("Fire cape: 2m", "Fire cape: 1m\nInfernal cape: 5m"));
+		assertEquals("Graceful*", UnlockList.merge("Graceful*", null));
+	}
+
+	@Test
+	public void overlayGoalFormats()
+	{
+		assertEquals("25%", TimerOverlay.goalText(12_500_000, 50_000_000, false, GoalDisplay.PERCENT));
+		assertEquals("12.50M / 50.00M", TimerOverlay.goalText(12_500_000, 50_000_000, false, GoalDisplay.VALUE));
+		assertEquals("12.50M / 50.00M (25%)", TimerOverlay.goalText(12_500_000, 50_000_000, false, GoalDisplay.BOTH));
+		assertEquals("50.00M / 50.00M (Done!)", TimerOverlay.goalText(60_000_000, 50_000_000, true, GoalDisplay.BOTH));
 	}
 
 	@Test
