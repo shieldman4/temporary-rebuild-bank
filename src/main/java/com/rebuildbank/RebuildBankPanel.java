@@ -38,6 +38,9 @@ class RebuildBankPanel extends PluginPanel
 	private final JLabel status = new JLabel();
 	private final JButton startButton = new JButton("Start new temporary bank");
 	private final JButton endButton = new JButton("End temporary bank");
+	private final JButton pauseButton = new JButton("Pause");
+	private final JButton clearDebtButton = new JButton("Clear debt");
+	private boolean paused;
 	private final JCheckBox viewToggle = new JCheckBox("Show temporary bank in bank");
 
 	private final JComboBox<GoalType> goalType = new JComboBox<>(GoalType.values());
@@ -85,8 +88,9 @@ class RebuildBankPanel extends PluginPanel
 		root.add(left(status));
 		root.add(gap());
 
-		JPanel buttons = new JPanel(new GridLayout(2, 1, 0, 4));
+		JPanel buttons = new JPanel(new GridLayout(3, 1, 0, 4));
 		buttons.add(startButton);
+		buttons.add(pauseButton);
 		buttons.add(endButton);
 		root.add(left(buttons));
 		viewToggle.setSelected(showView);
@@ -138,6 +142,8 @@ class RebuildBankPanel extends PluginPanel
 		stat(stats, "Rule breaks", violations);
 
 		root.add(left(stats));
+		clearDebtButton.setToolTipText("Forgive everything owed, if it was a mistake");
+		root.add(left(clearDebtButton));
 		pkStat(pkPanel, pkKillsName, pkKills);
 		pkStat(pkPanel, pkAverageName, pkAverage);
 		pkPanel.setVisible(false);
@@ -183,6 +189,19 @@ class RebuildBankPanel extends PluginPanel
 				"Temporary Rebuild Bank", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
 			{
 				plugin.endSession();
+			}
+		});
+		pauseButton.addActionListener(e -> plugin.setPaused(!paused));
+		clearDebtButton.addActionListener(e ->
+		{
+			if (JOptionPane.showConfirmDialog(this,
+				"<html>Clear all debt (" + debt.getText() + ")?<br><br>"
+					+ "Only do this if it was a genuine mistake, e.g. a shop or the Grand Exchange<br>"
+					+ "took coins straight from your real bank. Owed items stop being owed and<br>"
+					+ "unpaid costs are wiped. This can't be undone.</html>",
+				"Temporary Rebuild Bank", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION)
+			{
+				plugin.clearDebt();
 			}
 		});
 		viewToggle.addActionListener(e -> plugin.setViewEnabled(viewToggle.isSelected()));
@@ -233,6 +252,13 @@ class RebuildBankPanel extends PluginPanel
 		status.setText("<html>" + d.getStatus() + "</html>");
 		startButton.setEnabled(d.isLoggedIn());
 		endButton.setEnabled(d.isActive());
+		paused = d.isPaused();
+		pauseButton.setEnabled(d.isActive() && d.isPausable());
+		pauseButton.setText(paused ? "Resume" : "Pause");
+		pauseButton.setToolTipText(paused
+			? "Resume: the bank as it is now becomes your new starting point"
+			: "Pause: stop the timer and use your real bank freely - nothing counts until you resume");
+		clearDebtButton.setVisible(d.isActive() && d.isHasDebt());
 		setGoalButton.setEnabled(d.isActive());
 
 		if (!d.isActive())

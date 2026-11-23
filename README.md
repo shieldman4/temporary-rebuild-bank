@@ -64,6 +64,10 @@ Untradeables already in your bank sit **locked** below a divider at the bottom o
 - **Limit GE buys** (on by default, temporary bank view only): you can't confirm a Grand Exchange buy offer that costs more than the coins you can spend, meaning coins in your inventory plus your temporary bank, minus any coins you still owe your real bank. If the GE takes the payment from your bank, it comes out of your temporary bank's coins. Items you collect to the bank count as deposits, like anything else. The plugin only sees bank coins move the next time you open your bank, so until then it keeps the bank part of your recent offers set aside. Tip: keep the coins for an offer in your inventory, as Jagex recommends, so platinum tokens in your real bank never get swapped.
 - **Value untradeables**: counts untradeables at their high alch value. When off, they count as 0 gp.
 
+### Pausing and clearing debt
+- **Pause** (side panel): stops the timer and shows your real bank, with nothing blocked or tracked. Use it to sort out real-bank chores mid-run. **Resume** makes your bank as it is then the new starting point, so nothing you did while paused counts. If your bank isn't open when you resume, open it to continue. PKs aren't counted while paused.
+- **Clear debt** (side panel, only shown when you owe something): forgives everything owed and any unpaid costs. Use it when debt was a genuine mistake, e.g. a shop or the Grand Exchange took coins straight from your real bank. It asks you to confirm first. Untradeables you started with still go to the locked section when deposited.
+
 ### Logging in and out
 Each account has its own temporary bank, saved in your RuneLite profile. Changes made while the plugin wasn't watching (another client, mobile, a deposit box) are picked up the next time you open the bank.
 

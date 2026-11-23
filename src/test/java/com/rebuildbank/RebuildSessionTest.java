@@ -528,4 +528,45 @@ public class RebuildSessionTest
 		assertEquals(0, s.geSpendable(500_000, 0, 0));
 		assertEquals(100_000, s.geSpendable(600_000, 0, 0));
 	}
+
+	@Test
+	public void changesWhilePausedDontCount()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(COINS, 50_000_000, WHIP, 3), STRICT);
+		s.applyRealBank(bank(COINS, 50_000_000, WHIP, 3, LOBSTER, 20), STRICT);
+		assertEquals(20, s.count(LOBSTER));
+
+		s.pause();
+		assertFalse(s.isTiming());
+		// paused: take a whip and 10m out, put 5 lobsters in - none of it counts
+		s.applyRealBank(bank(COINS, 40_000_000, WHIP, 2, LOBSTER, 25), STRICT);
+		assertTrue(s.getOwed().isEmpty());
+		assertEquals(20, s.count(LOBSTER));
+
+		s.resume();
+		assertTrue(s.isTiming());
+		// first snapshot after resuming is the new starting point
+		s.applyRealBank(bank(COINS, 40_000_000, WHIP, 2, LOBSTER, 25), STRICT);
+		assertTrue(s.getOwed().isEmpty());
+		// tracking works again after that
+		s.applyRealBank(bank(COINS, 40_000_000, WHIP, 2, LOBSTER, 30), STRICT);
+		assertEquals(25, s.count(LOBSTER));
+	}
+
+	@Test
+	public void clearingDebtForgivesOwedItems()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.oweCarried(bank(FIRE_CAPE, 1), STRICT); // a starting untradeable: not debt
+		s.applyRealBank(bank(COINS, 1_000_000), STRICT);
+		s.applyRealBank(bank(COINS, 940_000), STRICT); // a shop took 60k from the real bank
+		assertTrue(s.hasDebt());
+		assertEquals(Long.valueOf(60_000), s.getOwed().get(COINS));
+
+		s.clearDebt();
+		assertFalse(s.hasDebt());
+		assertEquals(null, s.getOwed().get(COINS));
+		assertEquals(Long.valueOf(1), s.getOwed().get(FIRE_CAPE)); // still locked when deposited
+	}
 }

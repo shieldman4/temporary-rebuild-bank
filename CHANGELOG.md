@@ -11,6 +11,8 @@ To look at or restore an old version, see "Backups and restoring" in the develop
 - The GE limit only applies in the temporary bank view, like withdraw blocking. The real bank view isn't limited.
 - **Only my unlock list** preset for "Unlockable items": only the items you list can be unlocked.
 - **Customizable overlay**: separate on/off switches for time left, elapsed time, net value, GP/hr, owed and PK stats. The goal can be shown hidden, as a percentage, as a value, or both. The goal no longer depends on the other stats being on.
+- **Pause / Resume** button. While paused, the timer stops, the real bank is shown, and nothing is blocked or tracked. On resume, the bank as it is then becomes the new starting point.
+- **Clear debt** button, shown only when something is owed. It forgives owed items and unpaid costs after a confirmation, for debt made by mistake (e.g. Perdu or the GE taking coins from the real bank).
 
 ### Changed
 - "Always allow" and "Custom costs" are merged into one **My unlock list**: one item per line, with an optional price (`Fire cape: 1m`). Listed items are always unlockable, and their price is used with *Custom price*. "Always allow" is renamed to "My unlock list" and "Never allow" to "Never unlockable".

@@ -88,6 +88,10 @@ public class RebuildSession
 	long completedAtTicks = -1;
 	/** True until the first real bank snapshot after starting has been taken. */
 	boolean baselinePending;
+	/** Paused: the timer stops and bank changes aren't tracked (they're your real bank's). */
+	boolean paused;
+	/** Just resumed: the next bank snapshot is taken as-is, so changes made while paused don't count. */
+	boolean resyncPending;
 	Map<Integer, Long> items = new HashMap<>();
 	/**
 	 * Owed to the real bank and shown in red until deposited back: tradeables you were
@@ -169,6 +173,13 @@ public class RebuildSession
 				}
 			});
 			baselinePending = false;
+			return Collections.emptyList();
+		}
+		if (paused || resyncPending)
+		{
+			// whatever happened while paused belongs to the real bank
+			lastRealBank = new HashMap<>(real);
+			resyncPending = paused;
 			return Collections.emptyList();
 		}
 
@@ -260,11 +271,6 @@ public class RebuildSession
 
 
 	/**
-	 * Everything that has to go back into the bank (id -> quantity): tradeables owed to the
-	 * real bank, plus untradeables you started with that haven't been deposited yet (those
-	 * go to the locked section when deposited).
-	 */
-	/**
 	 * Coins you may spend on a Grand Exchange buy offer: coins (and platinum tokens) in the
 	 * temporary bank and in your inventory, minus coins you still owe your real bank and
 	 * coins already promised to offers the plugin hasn't seen leave the bank yet.
@@ -277,6 +283,11 @@ public class RebuildSession
 		return Math.max(0, have - owedCoins - reserved);
 	}
 
+	/**
+	 * Everything that has to go back into the bank (id -> quantity): tradeables owed to the
+	 * real bank, plus untradeables you started with that haven't been deposited yet (those
+	 * go to the locked section when deposited).
+	 */
 	public Map<Integer, Long> getOwed()
 	{
 		Map<Integer, Long> all = new HashMap<>(owed);
@@ -499,7 +510,36 @@ public class RebuildSession
 
 	public boolean isTiming()
 	{
-		return !baselinePending && !isComplete();
+		return !baselinePending && !paused && !isComplete();
+	}
+
+	public void pause()
+	{
+		paused = true;
+	}
+
+	/** The next bank snapshot is taken as the new starting point, so nothing from the pause counts. */
+	public void resume()
+	{
+		paused = false;
+		resyncPending = true;
+	}
+
+	/** Tradeables owed and unpaid costs; starting untradeables still waiting to be deposited aren't debt. */
+	public boolean hasDebt()
+	{
+		return spent > 0 || owed.values().stream().anyMatch(q -> q > 0);
+	}
+
+	/**
+	 * Forgives all debt: owed tradeables and unpaid costs. For mistakes, e.g. a shop or the
+	 * Grand Exchange taking coins straight from the real bank. Starting untradeables still
+	 * go to the locked section when deposited.
+	 */
+	public void clearDebt()
+	{
+		owed.clear();
+		spent = 0;
 	}
 
 	public static long gpPerHour(long value, long ticks)

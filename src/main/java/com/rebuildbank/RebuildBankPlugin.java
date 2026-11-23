@@ -400,6 +400,69 @@ public class RebuildBankPlugin extends Plugin
 		});
 	}
 
+	/**
+	 * Pause: the timer stops, your real bank is shown and nothing is blocked or tracked.
+	 * Resume: the bank as it is then becomes the new starting point, so whatever you did
+	 * while paused doesn't count towards the temporary bank.
+	 */
+	void setPaused(boolean pause)
+	{
+		clientThread.invokeLater(() ->
+		{
+			if (session == null || session.baselinePending || session.paused == pause)
+			{
+				return;
+			}
+			if (pause)
+			{
+				session.pause();
+				geReserved = 0;
+				chat("Temporary bank paused. The timer is stopped and your real bank is shown - "
+					+ "nothing you do now counts towards the temporary bank.", true);
+			}
+			else
+			{
+				session.resume();
+				ItemContainer bank = client.getItemContainer(InventoryID.BANK);
+				if (bank != null && client.getWidget(InterfaceID.Bankmain.ITEMS) != null)
+				{
+					session.applyRealBank(snapshot(bank), policy()); // bank is open: resync now
+				}
+				chat("Temporary bank resumed." + (session.resyncPending
+					? " Open your bank to pick up where you left off." : ""), true);
+			}
+			saveSession();
+			rebuildBankInterface();
+			refreshPanel();
+		});
+	}
+
+	/** Forgive all debt (owed items and unpaid costs) when it was made by mistake. */
+	void clearDebt()
+	{
+		clientThread.invokeLater(() ->
+		{
+			if (session == null || !session.hasDebt())
+			{
+				return;
+			}
+			long before = session.spent + session.owedValue(this::unitValue);
+			session.clearDebt();
+			long after = session.owedValue(this::unitValue);
+			chat("Debt cleared (" + Amounts.format(Math.max(0, before - after)) + " gp).", true);
+			checkGoal();
+			saveSession();
+			rebuildBankInterface();
+			refreshPanel();
+		});
+	}
+
+	/** The temporary bank is shown and its rules apply: the view is on and the run isn't paused. */
+	private boolean tempViewActive()
+	{
+		return config.showRebuildView() && (session == null || !session.paused);
+	}
+
 	void setTimeLimit(int minutes)
 	{
 		configManager.setConfiguration(RebuildBankConfig.GROUP, "timeLimitMinutes", Math.max(0, minutes));
@@ -551,7 +614,7 @@ public class RebuildBankPlugin extends Plugin
 	public void onMenuEntryAdded(MenuEntryAdded e)
 	{
 		MenuEntry entry = e.getMenuEntry();
-		if (session == null || session.baselinePending || !config.showRebuildView()
+		if (session == null || session.baselinePending || !tempViewActive()
 			|| entry.getParam1() != InterfaceID.Bankmain.ITEMS
 			|| entry.getType() != MenuAction.CC_OP || entry.getIdentifier() != 1)
 		{
@@ -592,7 +655,7 @@ public class RebuildBankPlugin extends Plugin
 		}
 		String option = e.getMenuOption() == null ? null : Text.removeTags(e.getMenuOption());
 		if (e.getParam1() == InterfaceID.Bankmain.POTIONSTORE_ITEMS && option != null && option.startsWith("Withdraw")
-			&& session != null && !session.baselinePending && config.showRebuildView())
+			&& session != null && !session.baselinePending && tempViewActive())
 		{
 			// The plugin can't see potion storage, so potions from your real bank could slip in
 			e.consume();
@@ -608,7 +671,7 @@ public class RebuildBankPlugin extends Plugin
 			return;
 		}
 		// Viewing the real bank: withdraw freely. Blocking resumes in the temp bank view.
-		if (!config.showRebuildView())
+		if (!tempViewActive())
 		{
 			return;
 		}
@@ -666,7 +729,7 @@ public class RebuildBankPlugin extends Plugin
 	 */
 	private void checkGeBuy(MenuOptionClicked e)
 	{
-		if (session == null || session.baselinePending || !config.limitGeBuys() || !config.showRebuildView()
+		if (session == null || session.baselinePending || !config.limitGeBuys() || !tempViewActive()
 			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) == GE_OFFER_SELL)
 		{
 			return;
@@ -887,7 +950,7 @@ public class RebuildBankPlugin extends Plugin
 		Widget sepLine = findNamed(container, SEPARATOR_LINE);
 		Widget sepText = findNamed(container, SEPARATOR_TEXT);
 		hideAll(container, OWED_PREFIX);
-		if (session == null || session.baselinePending || !config.showRebuildView())
+		if (session == null || session.baselinePending || !tempViewActive())
 		{
 			hide(sepLine);
 			hide(sepText);
@@ -1236,7 +1299,7 @@ public class RebuildBankPlugin extends Plugin
 		int iconSize = Math.min(TOGGLE_ICON_SIZE, size);
 		place(icon, x + (size - iconSize) / 2, y + (size - iconSize) / 2, iconSize, iconSize);
 
-		boolean tempView = config.showRebuildView();
+		boolean tempView = tempViewActive();
 		// inset past the stone button's raised border so only its flat face is tinted
 		place(tint, x + TOGGLE_TINT_INSET, y + TOGGLE_TINT_INSET,
 			size - 2 * TOGGLE_TINT_INSET, size - 2 * TOGGLE_TINT_INSET);
@@ -1855,6 +1918,14 @@ public class RebuildBankPlugin extends Plugin
 		{
 			status = "Open your bank to begin.";
 		}
+		else if (session.paused)
+		{
+			status = "Paused - your real bank is shown and nothing is tracked.";
+		}
+		else if (session.resyncPending)
+		{
+			status = "Resumed - open your bank to continue.";
+		}
 		else if (session.isComplete())
 		{
 			status = "Goal complete! Timer stopped.";
@@ -1867,6 +1938,9 @@ public class RebuildBankPlugin extends Plugin
 		return PanelData.builder()
 			.loggedIn(loggedIn)
 			.active(true)
+			.paused(session.paused)
+			.pausable(!session.baselinePending)
+			.hasDebt(session.hasDebt())
 			.status(status)
 			.time(RebuildSession.formatTicks(ticks))
 			.bankValue(bankValue)

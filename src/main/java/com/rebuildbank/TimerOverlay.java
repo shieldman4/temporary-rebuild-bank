@@ -56,6 +56,13 @@ class TimerOverlay extends OverlayPanel
 			return super.render(graphics);
 		}
 
+		if (s.paused || s.resyncPending)
+		{
+			panelComponent.getChildren().add(LineComponent.builder()
+				.left(s.paused ? "Paused" : "Resumed - open your bank")
+				.leftColor(Color.YELLOW)
+				.build());
+		}
 		if (limitSecs > 0 && config.overlayTimeLeft())
 		{
 			String left = overTime

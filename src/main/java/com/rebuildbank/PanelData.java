@@ -14,6 +14,10 @@ class PanelData
 
 	boolean loggedIn;
 	boolean active;
+	boolean paused;
+	/** Started (the starting point is recorded), so it can be paused. */
+	boolean pausable;
+	boolean hasDebt;
 	String status;
 	String time;
 	long bankValue;
