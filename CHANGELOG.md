@@ -12,6 +12,7 @@ To look at or restore an old version, see "Backups and restoring" in the develop
 - **Only my unlock list** preset for "Unlockable items": only the items you list can be unlocked.
 - **Customizable overlay**: separate on/off switches for time left, elapsed time, net value, GP/hr, owed and PK stats. The goal can be shown hidden, as a percentage, as a value, or both. The goal no longer depends on the other stats being on.
 - **Pause / Resume** button. While paused, the timer stops, the real bank is shown, and nothing is blocked or tracked. On resume, the bank as it is then becomes the new starting point.
+- Right-click **Clear debt** on a single owed item in the temp bank's owed section, and right-click **Move to real bank** on any temp bank item, to take a stack that wasn't obtained fairly out of the temporary bank. Both are client-only `MenuAction.RUNELITE` entries.
 - **Clear debt** button, shown only when something is owed. It forgives owed items and unpaid costs after a confirmation, for debt made by mistake (e.g. Perdu or the GE taking coins from the real bank).
 
 ### Changed

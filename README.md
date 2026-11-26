@@ -67,6 +67,8 @@ Untradeables already in your bank sit **locked** below a divider at the bottom o
 ### Pausing and clearing debt
 - **Pause** (side panel): stops the timer and shows your real bank, with nothing blocked or tracked. Use it to sort out real-bank chores mid-run. **Resume** makes your bank as it is then the new starting point, so nothing you did while paused counts. If your bank isn't open when you resume, open it to continue. PKs aren't counted while paused.
 - **Clear debt** (side panel, only shown when you owe something): forgives everything owed and any unpaid costs. Use it when debt was a genuine mistake, e.g. a shop or the Grand Exchange took coins straight from your real bank. It asks you to confirm first. Untradeables you started with still go to the locked section when deposited.
+- **Clear one item's debt**: right-click an owed item in the red "You owe your real bank" section and choose **Clear debt**. Only that item is forgiven.
+- **Move to real bank**: right-click an item in your temporary bank and choose **Move to real bank** to take that whole stack out of your temporary bank, e.g. runes you bought with real-bank coins. It stays in your bank, but counts as your real bank again. To fully undo a purchase made with real-bank coins, clear the coin debt and move the items to your real bank.
 
 ### Logging in and out
 Each account has its own temporary bank, saved in your RuneLite profile. Changes made while the plugin wasn't watching (another client, mobile, a deposit box) are picked up the next time you open the bank.

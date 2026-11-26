@@ -542,6 +542,32 @@ public class RebuildSession
 		spent = 0;
 	}
 
+	/** How many of this item are owed to the real bank (tradeable debt only). */
+	public long debtCount(int itemId)
+	{
+		return get(owed, itemId);
+	}
+
+	/** Forgives the debt for one item. Returns how many were owed. */
+	public long clearDebt(int itemId)
+	{
+		long qty = get(owed, itemId);
+		owed.remove(itemId);
+		return qty;
+	}
+
+	/**
+	 * Takes an item's whole stack out of the temporary bank, e.g. something deposited that
+	 * wasn't obtained fairly. It stays in your bank but counts as real bank again, so taking
+	 * it out later is treated like any other real-bank item. Returns how many were moved.
+	 */
+	public long moveToRealBank(int itemId)
+	{
+		long qty = get(items, itemId);
+		items.remove(itemId);
+		return qty;
+	}
+
 	public static long gpPerHour(long value, long ticks)
 	{
 		if (ticks <= 0)

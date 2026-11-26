@@ -32,6 +32,7 @@ import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.WidgetLoaded;
@@ -105,6 +106,8 @@ public class RebuildBankPlugin extends Plugin
 	private static final String SEPARATOR_TEXT = "<col=ff9040>Temporary Bank label</col>";
 	private static final int SEPARATOR_COLOR = 0x726451;
 	private static final String UNLOCK_OPTION = "Unlock";
+	private static final String CLEAR_DEBT_OPTION = "Clear debt";
+	private static final String MOVE_TO_REAL_OPTION = "Move to real bank";
 	/**
 	 * {@link VarbitID#GE_NEWOFFER_TYPE}: 0 = buy offer, 1 = sell offer (core's Item Stats
 	 * plugin shows its GE buy info on the same check).
@@ -609,9 +612,10 @@ public class RebuildBankPlugin extends Plugin
 	}
 
 	/**
-	 * Adds a client-only "Unlock" option to locked untradeables in the temp bank view.
-	 * It's a MenuAction.RUNELITE entry, so it never reaches the server, and the bank's
-	 * own options are left exactly as they are.
+	 * Adds client-only options to bank items in the temp bank view: "Unlock" on locked
+	 * untradeables and "Move to real bank" on items in the temporary bank. They're
+	 * MenuAction.RUNELITE entries, so they never reach the server, and the bank's own
+	 * options are left exactly as they are.
 	 */
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded e)
@@ -630,7 +634,16 @@ public class RebuildBankPlugin extends Plugin
 			return;
 		}
 		final int itemId = itemManager.canonicalize(slot.getId());
-		if (session.count(itemId) > 0 || session.poolCount(itemId) <= 0)
+		if (session.count(itemId) > 0)
+		{
+			client.getMenu().createMenuEntry(1)
+				.setOption(MOVE_TO_REAL_OPTION)
+				.setTarget("<col=ff9040>" + itemManager.getItemComposition(itemId).getName() + "</col>")
+				.setType(MenuAction.RUNELITE)
+				.onClick(m -> moveToRealBank(itemId));
+			return;
+		}
+		if (session.poolCount(itemId) <= 0)
 		{
 			return;
 		}
@@ -646,6 +659,92 @@ public class RebuildBankPlugin extends Plugin
 				+ (cost == 0 ? "free" : Amounts.shortFormat(cost) + " temp coins") + ")</col>")
 			.setType(MenuAction.RUNELITE)
 			.onClick(m -> unlockItem(itemId));
+	}
+
+	/**
+	 * Right-clicking an owed item in the temp bank's "you owe your real bank" section adds a
+	 * client-only "Clear debt" option. The owed icons are our own picture-only widgets with
+	 * no actions, so the option is added when the menu opens, like core's Menu Entry Swapper.
+	 */
+	@Subscribe
+	public void onMenuOpened(MenuOpened e)
+	{
+		if (session == null || session.baselinePending || !tempViewActive())
+		{
+			return;
+		}
+		Widget container = client.getWidget(InterfaceID.Bankmain.ITEMS);
+		Widget[] dynamic = container != null && !container.isHidden() ? container.getDynamicChildren() : null;
+		net.runelite.api.Point mouse = client.getMouseCanvasPosition();
+		if (dynamic == null || mouse == null || !container.getBounds().contains(mouse.getX(), mouse.getY()))
+		{
+			return;
+		}
+		for (Widget w : dynamic)
+		{
+			if (w == null || w.isHidden() || w.getName() == null || !w.getName().startsWith(OWED_PREFIX + "item")
+				|| !w.getBounds().contains(mouse.getX(), mouse.getY()))
+			{
+				continue;
+			}
+			final int itemId = w.getItemId();
+			long qty = session.debtCount(itemId);
+			if (qty > 0)
+			{
+				client.getMenu().createMenuEntry(1)
+					.setOption(CLEAR_DEBT_OPTION)
+					.setTarget("<col=ff9040>" + itemManager.getItemComposition(itemId).getName() + "</col> <col=ff0000>(-"
+						+ Amounts.shortFormat(qty) + ")</col>")
+					.setType(MenuAction.RUNELITE)
+					.onClick(m -> clearItemDebt(itemId));
+			}
+			return;
+		}
+	}
+
+	/** Forgive the debt for one owed item (right-click > Clear debt in the owed section). */
+	private void clearItemDebt(int itemId)
+	{
+		if (session == null)
+		{
+			return;
+		}
+		long qty = session.clearDebt(itemId);
+		if (qty <= 0)
+		{
+			return;
+		}
+		chat("Debt cleared: " + Amounts.format(qty) + " x " + itemManager.getItemComposition(itemId).getName()
+			+ " is no longer owed.", true);
+		afterManualChange();
+	}
+
+	/**
+	 * Take an item's stack out of the temporary bank (right-click > Move to real bank), for
+	 * things deposited that weren't obtained fairly. It stays in your bank as a real-bank item.
+	 */
+	private void moveToRealBank(int itemId)
+	{
+		if (session == null)
+		{
+			return;
+		}
+		long qty = session.moveToRealBank(itemId);
+		if (qty <= 0)
+		{
+			return;
+		}
+		chat(Amounts.format(qty) + " x " + itemManager.getItemComposition(itemId).getName()
+			+ " moved to your real bank. It no longer counts towards your temporary bank.", true);
+		afterManualChange();
+	}
+
+	private void afterManualChange()
+	{
+		checkGoal();
+		saveSession();
+		rebuildBankInterface();
+		refreshPanel();
 	}
 
 	@Subscribe
@@ -1093,7 +1192,8 @@ public class RebuildBankPlugin extends Plugin
 	/**
 	 * Draws the "owed to your real bank" section: a red label and each owed item
 	 * with a red "-amount". These are our own picture-only widgets with no click
-	 * actions. Returns the y where the temporary bank's own items start.
+	 * actions (right-click "Clear debt" is added in onMenuOpened). Returns the y
+	 * where the temporary bank's own items start.
 	 */
 	private int layoutOwed(Widget container, int gridWidth)
 	{
@@ -1109,7 +1209,7 @@ public class RebuildBankPlugin extends Plugin
 		label.setXTextAlignment(WidgetTextAlignment.CENTER);
 		label.setYTextAlignment(WidgetTextAlignment.CENTER);
 		label.setTextColor(OWED_COLOR);
-		label.setText("You owe your real bank - deposit these back");
+		label.setText("You owe your real bank - deposit these back (right-click to clear)");
 		place(label, ITEM_START_X, 0, gridWidth, 14);
 
 		int top = 18;
