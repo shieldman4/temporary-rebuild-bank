@@ -79,6 +79,44 @@ public class RebuildSession
 		}
 	}
 
+	/** One rule break: something left the real bank that the temporary bank couldn't cover. */
+	public static final class RuleBreak
+	{
+		public int itemId;
+		public long quantity;
+		/** In-game time of the run when it happened. */
+		public long atTicks;
+
+		RuleBreak()
+		{
+		}
+
+		RuleBreak(int itemId, long quantity, long atTicks)
+		{
+			this.itemId = itemId;
+			this.quantity = quantity;
+			this.atTicks = atTicks;
+		}
+	}
+
+	/** What clearing an item's debt did. */
+	public static final class DebtCleared
+	{
+		/** How many were owed and are now forgiven. */
+		public final long forgiven;
+		/** How many the same withdrawal(s) had taken from the temporary bank, now given back. */
+		public final long refunded;
+
+		DebtCleared(long forgiven, long refunded)
+		{
+			this.forgiven = forgiven;
+			this.refunded = refunded;
+		}
+	}
+
+	/** How many rule breaks are kept for the side panel. */
+	static final int MAX_RULE_BREAKS = 50;
+
 	// ---- persisted state (Gson) ----
 	long startedAtMillis;
 	/** When this run was last saved; used to pick the newest of the settings copy and the backup file. */
@@ -111,6 +149,14 @@ public class RebuildSession
 	/** Total paid for unlocks and buys, from coins or debt. */
 	long paid;
 	long violations;
+	/** The most recent rule breaks, oldest first (only recorded since 1.1.1). */
+	List<RuleBreak> ruleBreaks = new ArrayList<>();
+	/**
+	 * Per item: how much withdrawals that ran into debt took from the temporary bank first.
+	 * If that debt is cleared as a mistake (e.g. a shop or Perdu took coins from the real
+	 * bank), this part is given back, so the mistake doesn't cost any progress.
+	 */
+	Map<Integer, Long> overdrawTaken = new HashMap<>();
 	/** Item types already paid for: unlocking is once per type, and permanent. */
 	Set<Integer> unlockedTypes = new HashSet<>();
 	long pkKills;
@@ -202,6 +248,10 @@ public class RebuildSession
 				long repaidOwed = Math.min(get(owed, id), rest);
 				add(owed, id, -repaidOwed);
 				rest -= repaidOwed;
+				if (get(owed, id) == 0)
+				{
+					overdrawTaken.remove(id); // paid back normally: nothing to give back
+				}
 				// untradeables you started with go to the locked section, not to you
 				long locking = Math.min(get(carriedLocked, id), rest);
 				add(carriedLocked, id, -locking);
@@ -255,6 +305,12 @@ public class RebuildSession
 					add(owed, id, rest);
 					c.violated = rest;
 					violations++;
+					add(overdrawTaken, id, c.withdrawn);
+					ruleBreaks.add(new RuleBreak(id, rest, ticks));
+					if (ruleBreaks.size() > MAX_RULE_BREAKS)
+					{
+						ruleBreaks.remove(0);
+					}
 				}
 			}
 			changes.add(c);
@@ -536,10 +592,19 @@ public class RebuildSession
 	 * Grand Exchange taking coins straight from the real bank. Starting untradeables still
 	 * go to the locked section when deposited.
 	 */
-	public void clearDebt()
+	public Map<Integer, Long> clearDebt()
 	{
-		owed.clear();
+		Map<Integer, Long> refunded = new HashMap<>();
+		for (int id : new ArrayList<>(owed.keySet()))
+		{
+			long back = clearDebt(id).refunded;
+			if (back > 0)
+			{
+				refunded.put(id, back);
+			}
+		}
 		spent = 0;
+		return refunded;
 	}
 
 	/** How many of this item are owed to the real bank (tradeable debt only). */
@@ -548,23 +613,79 @@ public class RebuildSession
 		return get(owed, itemId);
 	}
 
-	/** Forgives the debt for one item. Returns how many were owed. */
-	public long clearDebt(int itemId)
+	/**
+	 * Forgives the debt for one item. Whatever the same withdrawal(s) took from the
+	 * temporary bank first is given back too, as far as the real bank still holds it,
+	 * so clearing a mistake (e.g. Perdu taking coins from the real bank) costs no progress.
+	 */
+	public DebtCleared clearDebt(int itemId)
 	{
 		long qty = get(owed, itemId);
 		owed.remove(itemId);
-		return qty;
+		long refund = 0;
+		if (qty > 0)
+		{
+			long room = Math.max(0, get(lastRealBank, itemId) - get(items, itemId));
+			refund = Math.min(get(overdrawTaken, itemId), room);
+			add(items, itemId, refund);
+			// the rule breaks that made this debt were the mistake too
+			if (ruleBreaks != null)
+			{
+				int before = ruleBreaks.size();
+				ruleBreaks.removeIf(b -> b.itemId == itemId);
+				violations = Math.max(0, violations - (before - ruleBreaks.size()));
+			}
+		}
+		overdrawTaken.remove(itemId);
+		return new DebtCleared(qty, refund);
+	}
+
+	/** Sets the rule break count back to 0 and forgets the list. */
+	public void resetRuleBreaks()
+	{
+		violations = 0;
+		if (ruleBreaks != null)
+		{
+			ruleBreaks.clear();
+		}
 	}
 
 	/**
-	 * Takes an item's whole stack out of the temporary bank, e.g. something deposited that
-	 * wasn't obtained fairly. It stays in your bank but counts as real bank again, so taking
-	 * it out later is treated like any other real-bank item. Returns how many were moved.
+	 * How many of an item in the real bank could be moved into the temporary bank: what the
+	 * bank holds, minus what's already temporary and the locked untradeables (those go
+	 * through Unlock and its cost).
 	 */
-	public long moveToRealBank(int itemId)
+	public long movableToTemp(int itemId)
 	{
-		long qty = get(items, itemId);
-		items.remove(itemId);
+		return Math.max(0, get(lastRealBank, itemId) - get(items, itemId) - get(untradeablePool, itemId));
+	}
+
+	/**
+	 * Counts some real-bank items as temporary bank items, e.g. something you earned during the
+	 * run that ended up in the real bank by mistake. Returns how many were moved.
+	 */
+	public long moveToTempBank(int itemId, long quantity)
+	{
+		long qty = Math.max(0, Math.min(quantity, movableToTemp(itemId)));
+		add(items, itemId, qty);
+		return qty;
+	}
+
+	/** The most recent rule breaks, oldest first. */
+	public List<RuleBreak> getRuleBreaks()
+	{
+		return ruleBreaks == null ? Collections.emptyList() : Collections.unmodifiableList(ruleBreaks);
+	}
+
+	/**
+	 * Takes some of an item out of the temporary bank, e.g. something deposited that wasn't
+	 * obtained fairly. It stays in your bank but counts as real bank again, so taking it out
+	 * later is treated like any other real-bank item. Returns how many were moved.
+	 */
+	public long moveToRealBank(int itemId, long quantity)
+	{
+		long qty = Math.max(0, Math.min(quantity, get(items, itemId)));
+		add(items, itemId, -qty);
 		return qty;
 	}
 

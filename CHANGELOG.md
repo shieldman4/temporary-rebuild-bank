@@ -3,7 +3,19 @@
 Each released version has a Git tag (e.g. `v1.0.0`) pointing at the exact code the Plugin Hub published.
 To look at or restore an old version, see "Backups and restoring" in the developer guide.
 
+## 1.1.1 (in testing)
+
+### Fixed
+- **Clearing debt no longer costs progress.** When a withdrawal is more than the temporary bank holds (e.g. Perdu or a shop paying from the real bank), the temporary bank's part is still used first, but it's now remembered. Clearing that debt gives it back, as far as the real bank still holds it. Debt repaid by depositing works as before.
+
+### Added
+- **Move-X / Move-All to real bank** replaces "Move to real bank", so you can move part of a stack. Move-X asks how many with RuneLite's chatbox input.
+- **Move-X / Move-All to temp bank** in the real bank view counts real-bank items towards the temporary bank. It isn't offered for locked untradeables.
+- **Rule breaks** are now recorded: click the count in the side panel to see what each one was (in-game time, item and amount), or reset the count. Clearing an item's debt also removes its rule breaks. Rule breaks from before 1.1.1 have no details.
+
 ## 1.1.0 (26 Nov 2026)
+
+Released as commit `955787d`. The `v1.1.0` tag is on `5115b7f`, an earlier build that never shipped (it was tagged before the GE price fix).
 
 ### Added
 - **Limit GE buys** setting (on by default). Confirming a Grand Exchange buy offer is blocked when it costs more than the coins you can spend: inventory coins + temporary bank coins (platinum tokens count as 1,000), minus coins still owed to the real bank. Sell offers are never blocked.

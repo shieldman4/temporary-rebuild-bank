@@ -31,6 +31,9 @@ class PanelData
 	String goalItemName;
 	boolean complete;
 	long violations;
+	/** Recent rule breaks, newest first, e.g. "0:12:34 - 29,356 x Coins". */
+	@Builder.Default
+	List<String> ruleBreaks = Collections.emptyList();
 	long pkKills;
 	long pkAverage;
 	@Builder.Default

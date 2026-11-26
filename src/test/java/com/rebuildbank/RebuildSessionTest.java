@@ -582,10 +582,10 @@ public class RebuildSessionTest
 		assertEquals(16_000, s.debtCount(COINS));
 		assertEquals(10, s.debtCount(LOBSTER));
 
-		assertEquals(16_000, s.clearDebt(COINS));
+		assertEquals(16_000, s.clearDebt(COINS).forgiven);
 		assertEquals(0, s.debtCount(COINS));
 		assertEquals(10, s.debtCount(LOBSTER)); // other debt untouched
-		assertEquals(0, s.clearDebt(WHIP)); // nothing owed: no-op
+		assertEquals(0, s.clearDebt(WHIP).forgiven); // nothing owed: no-op
 	}
 
 	@Test
@@ -597,7 +597,7 @@ public class RebuildSessionTest
 		s.applyRealBank(bank(COINS, 100_000, AIR_RUNE, 1000), STRICT); // deposited runes bought with real coins
 		assertEquals(1000, s.count(AIR_RUNE));
 
-		assertEquals(1000, s.moveToRealBank(AIR_RUNE));
+		assertEquals(1000, s.moveToRealBank(AIR_RUNE, Long.MAX_VALUE));
 		assertEquals(0, s.count(AIR_RUNE));
 		// they're real-bank items now: depositing more only adds the new ones
 		s.applyRealBank(bank(COINS, 100_000, AIR_RUNE, 1100), STRICT);
@@ -606,5 +606,104 @@ public class RebuildSessionTest
 		s.applyRealBank(bank(COINS, 100_000, AIR_RUNE, 900), STRICT);
 		assertEquals(0, s.count(AIR_RUNE));
 		assertEquals(100, s.debtCount(AIR_RUNE));
+	}
+
+	@Test
+	public void clearingAShopsDebtGivesBackTheTempCoinsItUsed()
+	{
+		// the reported case: 677 temp coins, Perdu took 30,033 from the real bank
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(COINS, 1_000_000), STRICT);
+		s.applyRealBank(bank(COINS, 1_000_677), STRICT); // 677 earned and deposited
+		s.applyRealBank(bank(COINS, 970_644), STRICT); // Perdu took 30,033
+		assertEquals(0, s.count(COINS)); // temp coins went first, as before
+		assertEquals(29_356, s.debtCount(COINS));
+		assertEquals(1, s.violations);
+
+		RebuildSession.DebtCleared cleared = s.clearDebt(COINS);
+		assertEquals(29_356, cleared.forgiven);
+		assertEquals(677, cleared.refunded);
+		assertEquals(677, s.count(COINS)); // no progress lost
+		assertEquals(0, s.violations); // the mistake isn't a rule break either
+		assertTrue(s.getRuleBreaks().isEmpty());
+	}
+
+	@Test
+	public void debtPaidBackByDepositingGivesNothingBackLater()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(LOBSTER, 100), STRICT);
+		s.applyRealBank(bank(LOBSTER, 105), STRICT); // 5 temp lobsters
+		s.applyRealBank(bank(LOBSTER, 90), STRICT); // took 15: 5 temp + 10 owed
+		s.applyRealBank(bank(LOBSTER, 100), STRICT); // put the 10 back
+		assertEquals(0, s.debtCount(LOBSTER));
+		s.applyRealBank(bank(LOBSTER, 80), STRICT); // a new overdraw of 20, nothing temp left
+		RebuildSession.DebtCleared cleared = s.clearDebt(LOBSTER);
+		assertEquals(20, cleared.forgiven);
+		assertEquals(0, cleared.refunded); // the first overdraw's 5 were settled by the deposit
+		assertEquals(0, s.count(LOBSTER));
+	}
+
+	@Test
+	public void refundNeverClaimsMoreThanTheRealBankHolds()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(LOBSTER, 6), STRICT);
+		s.applyRealBank(bank(LOBSTER, 10), STRICT); // 4 temp lobsters
+		s.applyRealBank(bank(), STRICT); // took all 10: 4 temp + 6 owed, bank now empty
+		RebuildSession.DebtCleared cleared = s.clearDebt(LOBSTER);
+		assertEquals(6, cleared.forgiven);
+		assertEquals(0, cleared.refunded); // none left in the bank to give back
+	}
+
+	@Test
+	public void movingSomeOfAStackEitherWay()
+	{
+		final int BUCKET_OF_SAND = 1783;
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(BUCKET_OF_SAND, 16), STRICT);
+		s.applyRealBank(bank(BUCKET_OF_SAND, 100), STRICT); // 84 deposited
+		assertEquals(84, s.count(BUCKET_OF_SAND));
+
+		assertEquals(30, s.moveToRealBank(BUCKET_OF_SAND, 30));
+		assertEquals(54, s.count(BUCKET_OF_SAND));
+		assertEquals(54, s.moveToRealBank(BUCKET_OF_SAND, 1000)); // more than there is: moves the rest
+		assertEquals(0, s.count(BUCKET_OF_SAND));
+
+		assertEquals(100, s.movableToTemp(BUCKET_OF_SAND));
+		assertEquals(40, s.moveToTempBank(BUCKET_OF_SAND, 40));
+		assertEquals(40, s.count(BUCKET_OF_SAND));
+		assertEquals(60, s.moveToTempBank(BUCKET_OF_SAND, Long.MAX_VALUE)); // capped by the bank
+		assertEquals(100, s.count(BUCKET_OF_SAND));
+		assertEquals(0, s.movableToTemp(BUCKET_OF_SAND));
+	}
+
+	@Test
+	public void lockedUntradeablesCantBeMovedToTheTempBank()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(FIRE_CAPE, 1, WHIP, 1), STRICT);
+		assertEquals(0, s.movableToTemp(FIRE_CAPE)); // it goes through Unlock
+		assertEquals(1, s.movableToTemp(WHIP));
+	}
+
+	@Test
+	public void ruleBreaksAreListedAndCanBeReset()
+	{
+		RebuildSession s = RebuildSession.start(0);
+		s.applyRealBank(bank(COINS, 1_000, LOBSTER, 10), STRICT);
+		s.applyRealBank(bank(COINS, 500, LOBSTER, 10), STRICT);
+		s.applyRealBank(bank(COINS, 500, LOBSTER, 7), STRICT);
+		assertEquals(2, s.violations);
+		List<RebuildSession.RuleBreak> breaks = s.getRuleBreaks();
+		assertEquals(COINS, breaks.get(0).itemId);
+		assertEquals(500, breaks.get(0).quantity);
+		assertEquals(LOBSTER, breaks.get(1).itemId);
+		assertEquals(3, breaks.get(1).quantity);
+
+		s.resetRuleBreaks();
+		assertEquals(0, s.violations);
+		assertTrue(s.getRuleBreaks().isEmpty());
+		assertEquals(500, s.debtCount(COINS)); // still owed
 	}
 }

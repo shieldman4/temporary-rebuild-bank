@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
@@ -63,6 +64,7 @@ import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.game.ItemStats;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -107,7 +109,10 @@ public class RebuildBankPlugin extends Plugin
 	private static final int SEPARATOR_COLOR = 0x726451;
 	private static final String UNLOCK_OPTION = "Unlock";
 	private static final String CLEAR_DEBT_OPTION = "Clear debt";
-	private static final String MOVE_TO_REAL_OPTION = "Move to real bank";
+	private static final String MOVE_X_TO_REAL = "Move-X to real bank";
+	private static final String MOVE_ALL_TO_REAL = "Move-All to real bank";
+	private static final String MOVE_X_TO_TEMP = "Move-X to temp bank";
+	private static final String MOVE_ALL_TO_TEMP = "Move-All to temp bank";
 	/**
 	 * {@link VarbitID#GE_NEWOFFER_TYPE}: 0 = buy offer, 1 = sell offer (core's Item Stats
 	 * plugin shows its GE buy info on the same check).
@@ -160,6 +165,9 @@ public class RebuildBankPlugin extends Plugin
 
 	@Inject
 	private ItemManager itemManager;
+
+	@Inject
+	private ChatboxPanelManager chatboxPanelManager;
 
 	@Inject
 	private ChatMessageManager chatMessageManager;
@@ -453,12 +461,32 @@ public class RebuildBankPlugin extends Plugin
 				return;
 			}
 			long before = session.spent + session.owedValue(this::unitValue);
-			session.clearDebt();
+			Map<Integer, Long> refunded = session.clearDebt();
 			long after = session.owedValue(this::unitValue);
-			chat("Debt cleared (" + Amounts.format(Math.max(0, before - after)) + " gp).", true);
+			StringBuilder back = new StringBuilder();
+			refunded.forEach((id, qty) -> back.append(back.length() == 0 ? "" : ", ")
+				.append(Amounts.format(qty)).append(" x ").append(itemManager.getItemComposition(id).getName()));
+			chat("Debt cleared (" + Amounts.format(Math.max(0, before - after)) + " gp)."
+				+ (back.length() > 0 ? " Given back to your temporary bank: " + back + "." : ""), true);
 			checkGoal();
 			saveSession();
 			rebuildBankInterface();
+			refreshPanel();
+		});
+	}
+
+	/** Sets the rule break count back to 0 (side panel > Rule breaks > Reset count). */
+	void resetRuleBreaks()
+	{
+		clientThread.invokeLater(() ->
+		{
+			if (session == null)
+			{
+				return;
+			}
+			session.resetRuleBreaks();
+			chat("Rule breaks reset to 0.", true);
+			saveSession();
 			refreshPanel();
 		});
 	}
@@ -612,16 +640,16 @@ public class RebuildBankPlugin extends Plugin
 	}
 
 	/**
-	 * Adds client-only options to bank items in the temp bank view: "Unlock" on locked
-	 * untradeables and "Move to real bank" on items in the temporary bank. They're
-	 * MenuAction.RUNELITE entries, so they never reach the server, and the bank's own
-	 * options are left exactly as they are.
+	 * Adds client-only options to bank items. Temp bank view: "Unlock" on locked
+	 * untradeables and "Move-X/All to real bank" on temporary bank items. Real bank view:
+	 * "Move-X/All to temp bank" on real-bank items. They're MenuAction.RUNELITE entries,
+	 * so they never reach the server, and the bank's own options are left exactly as they are.
 	 */
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded e)
 	{
 		MenuEntry entry = e.getMenuEntry();
-		if (session == null || session.baselinePending || !tempViewActive()
+		if (session == null || session.baselinePending || session.paused
 			|| entry.getParam1() != InterfaceID.Bankmain.ITEMS
 			|| entry.getType() != MenuAction.CC_OP || entry.getIdentifier() != 1)
 		{
@@ -634,13 +662,18 @@ public class RebuildBankPlugin extends Plugin
 			return;
 		}
 		final int itemId = itemManager.canonicalize(slot.getId());
+		if (!tempViewActive())
+		{
+			// real bank view: count real-bank items as temporary ones
+			if (session.movableToTemp(itemId) > 0)
+			{
+				addMoveEntries(itemId, true);
+			}
+			return;
+		}
 		if (session.count(itemId) > 0)
 		{
-			client.getMenu().createMenuEntry(1)
-				.setOption(MOVE_TO_REAL_OPTION)
-				.setTarget("<col=ff9040>" + itemManager.getItemComposition(itemId).getName() + "</col>")
-				.setType(MenuAction.RUNELITE)
-				.onClick(m -> moveToRealBank(itemId));
+			addMoveEntries(itemId, false);
 			return;
 		}
 		if (session.poolCount(itemId) <= 0)
@@ -659,6 +692,67 @@ public class RebuildBankPlugin extends Plugin
 				+ (cost == 0 ? "free" : Amounts.shortFormat(cost) + " temp coins") + ")</col>")
 			.setType(MenuAction.RUNELITE)
 			.onClick(m -> unlockItem(itemId));
+	}
+
+	/** "Move-X" above "Move-All", both just above Cancel. */
+	private void addMoveEntries(int itemId, boolean toTemp)
+	{
+		String target = "<col=ff9040>" + itemManager.getItemComposition(itemId).getName() + "</col>";
+		client.getMenu().createMenuEntry(1)
+			.setOption(toTemp ? MOVE_ALL_TO_TEMP : MOVE_ALL_TO_REAL)
+			.setTarget(target)
+			.setType(MenuAction.RUNELITE)
+			.onClick(m -> moveItem(itemId, Long.MAX_VALUE, toTemp));
+		client.getMenu().createMenuEntry(2)
+			.setOption(toTemp ? MOVE_X_TO_TEMP : MOVE_X_TO_REAL)
+			.setTarget(target)
+			.setType(MenuAction.RUNELITE)
+			.onClick(m -> promptMoveAmount(itemId, toTemp));
+	}
+
+	/** Asks how many to move with RuneLite's chatbox input, like core's bank tag naming. */
+	private void promptMoveAmount(int itemId, boolean toTemp)
+	{
+		if (session == null)
+		{
+			return;
+		}
+		long max = toTemp ? session.movableToTemp(itemId) : session.count(itemId);
+		String name = itemManager.getItemComposition(itemId).getName();
+		chatboxPanelManager.openTextInput("Move how many " + name + " to your " + (toTemp ? "temporary" : "real")
+				+ " bank? (up to " + Amounts.format(max) + ")")
+			.charValidator(c -> (c >= '0' && c <= '9') || "kmbKMB".indexOf(c) >= 0)
+			.onDone((Consumer<String>) text -> clientThread.invoke(() ->
+			{
+				long qty = Amounts.parse(text);
+				if (qty > 0)
+				{
+					moveItem(itemId, qty, toTemp);
+				}
+			}))
+			.build();
+	}
+
+	/**
+	 * Move some of an item between the two banks' records. The items never move in the
+	 * game: they stay in your bank and only count towards the other bank from now on.
+	 */
+	private void moveItem(int itemId, long quantity, boolean toTemp)
+	{
+		if (session == null)
+		{
+			return;
+		}
+		long qty = toTemp ? session.moveToTempBank(itemId, quantity) : session.moveToRealBank(itemId, quantity);
+		if (qty <= 0)
+		{
+			return;
+		}
+		chat(Amounts.format(qty) + " x " + itemManager.getItemComposition(itemId).getName()
+			+ (toTemp
+				? " moved to your temporary bank. It now counts towards your progress."
+				: " moved to your real bank. It no longer counts towards your temporary bank."), true);
+		afterManualChange();
 	}
 
 	/**
@@ -709,34 +803,30 @@ public class RebuildBankPlugin extends Plugin
 		{
 			return;
 		}
-		long qty = session.clearDebt(itemId);
-		if (qty <= 0)
+		RebuildSession.DebtCleared cleared = session.clearDebt(itemId);
+		if (cleared.forgiven <= 0)
 		{
 			return;
 		}
-		chat("Debt cleared: " + Amounts.format(qty) + " x " + itemManager.getItemComposition(itemId).getName()
-			+ " is no longer owed.", true);
+		String name = itemManager.getItemComposition(itemId).getName();
+		chat("Debt cleared: " + Amounts.format(cleared.forgiven) + " x " + name + " is no longer owed."
+			+ (cleared.refunded > 0 ? " The " + Amounts.format(cleared.refunded) + " it took from your temporary bank "
+				+ "were given back." : ""), true);
 		afterManualChange();
 	}
 
-	/**
-	 * Take an item's stack out of the temporary bank (right-click > Move to real bank), for
-	 * things deposited that weren't obtained fairly. It stays in your bank as a real-bank item.
-	 */
-	private void moveToRealBank(int itemId)
+	/** "0:12:34 - 29,356 x Coins", newest first, for the side panel. */
+	private List<String> ruleBreakLines()
 	{
-		if (session == null)
+		List<String> lines = new ArrayList<>();
+		List<RebuildSession.RuleBreak> breaks = session.getRuleBreaks();
+		for (int i = breaks.size() - 1; i >= 0; i--)
 		{
-			return;
+			RebuildSession.RuleBreak b = breaks.get(i);
+			lines.add(RebuildSession.formatTicks(b.atTicks) + " - " + Amounts.format(b.quantity) + " x "
+				+ itemManager.getItemComposition(b.itemId).getName());
 		}
-		long qty = session.moveToRealBank(itemId);
-		if (qty <= 0)
-		{
-			return;
-		}
-		chat(Amounts.format(qty) + " x " + itemManager.getItemComposition(itemId).getName()
-			+ " moved to your real bank. It no longer counts towards your temporary bank.", true);
-		afterManualChange();
+		return lines;
 	}
 
 	private void afterManualChange()
@@ -2066,6 +2156,7 @@ public class RebuildBankPlugin extends Plugin
 			.goalItemName(session.goalItemName)
 			.complete(session.isComplete())
 			.violations(session.violations)
+			.ruleBreaks(ruleBreakLines())
 			.pkKills(session.pkKills)
 			.pkAverage(session.averageKillValue())
 			.items(rows)

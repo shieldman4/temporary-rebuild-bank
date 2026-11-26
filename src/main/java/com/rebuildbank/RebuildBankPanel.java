@@ -2,9 +2,14 @@ package com.rebuildbank;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.Collections;
+import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -58,6 +63,9 @@ class RebuildBankPanel extends PluginPanel
 	private final JLabel netValue = value();
 	private final JLabel gpHr = value();
 	private final JLabel violations = value();
+	private final JLabel violationsName = new JLabel("Rule breaks");
+	private List<String> ruleBreakLines = Collections.emptyList();
+	private long ruleBreakCount;
 	private final JPanel pkPanel = new JPanel(new GridLayout(0, 2, 4, 3));
 	private final JLabel pkKills = value();
 	private final JLabel pkAverage = value();
@@ -139,7 +147,21 @@ class RebuildBankPanel extends PluginPanel
 		stat(stats, "Owed to real bank", debt);
 		stat(stats, "Net value", netValue);
 		stat(stats, "GP / hour", gpHr);
-		stat(stats, "Rule breaks", violations);
+		pkStat(stats, violationsName, violations);
+		MouseAdapter showBreaks = new MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(MouseEvent e)
+			{
+				showRuleBreaks();
+			}
+		};
+		for (JLabel l : new JLabel[]{violationsName, violations})
+		{
+			l.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			l.setToolTipText(RULE_BREAKS_HELP);
+			l.addMouseListener(showBreaks);
+		}
 
 		root.add(left(stats));
 		clearDebtButton.setToolTipText("Forgive everything owed, if it was a mistake");
@@ -229,6 +251,62 @@ class RebuildBankPanel extends PluginPanel
 		update(PanelData.LOGGED_OUT);
 	}
 
+	private static final String RULE_BREAKS_HELP = "<html><body style='width:230px'>"
+		+ "<b>Rule breaks</b> count the times something left your real bank that your temporary bank "
+		+ "couldn't cover: a shop, Perdu or the GE paying from your bank, or taking out more than your "
+		+ "temporary bank had. What was taken is owed until you deposit it back.<br><br>"
+		+ "<b>To fix one:</b> deposit it back, or if it was a mistake, right-click it in the bank's owed "
+		+ "section and choose Clear debt (that also removes its rule break).<br><br>"
+		+ "Click to see the list or reset the count.</body></html>";
+
+	/** The list of recent rule breaks, with a way to reset the count. Swing thread. */
+	private void showRuleBreaks()
+	{
+		if (!endButton.isEnabled())
+		{
+			return; // no run
+		}
+		StringBuilder sb = new StringBuilder("<html><body style='width:300px'>");
+		if (ruleBreakCount == 0)
+		{
+			sb.append("No rule breaks - nice!");
+		}
+		else
+		{
+			if (ruleBreakLines.isEmpty())
+			{
+				sb.append("No details recorded.");
+			}
+			else
+			{
+				sb.append("<b>Most recent first</b> (in-game time - what was owed):<br>");
+				for (String line : ruleBreakLines)
+				{
+					sb.append(line).append("<br>");
+				}
+			}
+			long unrecorded = ruleBreakCount - ruleBreakLines.size();
+			if (unrecorded > 0)
+			{
+				sb.append("<br>").append(unrecorded).append(unrecorded == 1 ? " rule break" : " rule breaks")
+					.append(" happened before version 1.1.1, which started recording the details.");
+			}
+			sb.append("<br><br>To fix one, deposit it back, or right-click it in the bank's owed section and choose "
+				+ "Clear debt if it was a mistake. Reset count sets the number back to 0.");
+		}
+		sb.append("</body></html>");
+
+		Object[] options = ruleBreakCount > 0 ? new Object[]{"Reset count", "Close"} : new Object[]{"Close"};
+		int choice = JOptionPane.showOptionDialog(this, sb.toString(), "Rule breaks",
+			JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[options.length - 1]);
+		if (ruleBreakCount > 0 && choice == 0 && JOptionPane.showConfirmDialog(this,
+			"Set rule breaks back to 0? This can't be undone. Anything still owed stays owed.",
+			"Rule breaks", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION)
+		{
+			plugin.resetRuleBreaks();
+		}
+	}
+
 	void setTimeLimit(int minutes)
 	{
 		updatingTimeLimit = true;
@@ -287,6 +365,8 @@ class RebuildBankPanel extends PluginPanel
 		netValue.setText(Amounts.shortFormat(d.getNetValue()));
 		gpHr.setText(Amounts.shortFormat(d.getGpPerHour()));
 		violations.setText(Amounts.format(d.getViolations()));
+		ruleBreakCount = d.getViolations();
+		ruleBreakLines = d.getRuleBreaks();
 		boolean pk = d.getPkKills() > 0;
 		pkPanel.setVisible(pk);
 		pkKills.setText(Amounts.format(d.getPkKills()));
