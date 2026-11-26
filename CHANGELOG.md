@@ -27,7 +27,8 @@ To look at or restore an old version, see "Backups and restoring" in the develop
 ### Notes
 - Coins the GE takes from the bank already came out of temporary bank coins first, with anything beyond that becoming owed. That hasn't changed and is now covered by a unit test.
 - Buy offers are detected with `GE_NEWOFFER_TYPE == 0`, the same check core's Item Stats plugin uses for its GE buy info. Anything else is never blocked.
-- Not yet confirmed in game: whether the GE takes bank coins at Confirm or when the offer fills. Either way, anything beyond the temp coins is tracked as owed.
+- The GE takes bank coins at Confirm ("Payment has been taken from your bank"). Coins beyond the temp coins are tracked as owed.
+- The offer price is read with `getVarpLongValue`: since the Beyond Max Cash update it's a 64-bit varp, and `getVarpValue` throws for it.
 
 ## 1.0.0 (22 Nov 2026)
 - First Plugin Hub release (runelite/plugin-hub#20878).

@@ -737,7 +737,8 @@ public class RebuildBankPlugin extends Plugin
 		{
 			return;
 		}
-		long price = client.getVarpValue(VarPlayerID.GE_NEWOFFER_PRICE);
+		// a 64-bit varp since the "Beyond Max Cash" GE update; getVarpValue throws for it
+		long price = client.getVarpLongValue(VarPlayerID.GE_NEWOFFER_PRICE);
 		long qty = client.getVarbitValue(VarbitID.GE_NEWOFFER_QUANTITY);
 		long cost = price * qty;
 		ItemContainer inv = client.getItemContainer(InventoryID.INV);
