@@ -342,6 +342,9 @@ public class RebuildSessionTest
 		// names already in the list keep the player's version
 		assertEquals("Fire cape: 2m\nInfernal cape: 5m", UnlockList.merge("Fire cape: 2m", "Fire cape: 1m\nInfernal cape: 5m"));
 		assertEquals("Graceful*", UnlockList.merge("Graceful*", null));
+		// listed without a price before, with a price in the old costs: the price is kept
+		String merged = UnlockList.merge("Infernal cape", "Infernal cape: 5m");
+		assertEquals(5_000_000, UnlockList.parse(merged).price("Infernal cape"));
 	}
 
 	@Test

@@ -130,7 +130,14 @@ final class UnlockList
 			{
 				String line = part.trim();
 				UnlockList one = parse(line);
-				if (one.isEmpty() || have.entries.stream().anyMatch(e -> e.pattern.equals(one.entries.get(0).pattern)))
+				if (one.isEmpty())
+				{
+					continue;
+				}
+				Entry add = one.entries.get(0);
+				// skip names already listed, unless only the new line has a price
+				// (the priced line is added as well, so the price isn't lost)
+				if (have.entries.stream().anyMatch(e -> e.pattern.equals(add.pattern) && (e.price >= 0 || add.price < 0)))
 				{
 					continue;
 				}

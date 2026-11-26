@@ -135,7 +135,7 @@ public interface RebuildBankConfig extends Config
 			+ "Combat gear: any untradeable gear with combat stats (adds skillcapes, cosmetic defenders...).<br>"
 			+ "Everything: every untradeable, including quest items and clue junk (not recommended).<br>"
 			+ "Only my unlock list: just the items you list below, nothing else.<br>"
-			+ "Items in your unlock list are always unlockable, whichever preset you pick.<br>"
+			+ "Items in your unlock list are unlockable whichever preset you pick (unless Unlock cost is Locked).<br>"
 			+ "Rune pouches are offered with every preset except 'Only my unlock list' (you can only own one).<br>"
 			+ "Charged, degraded or combined versions of tradeable gear (tentacle, bowfa, crystal armour, degraded "
 			+ "barrows, charged chainmace/Tumeken's shadow...) are never untradeables - they count as normal items.",
@@ -150,7 +150,8 @@ public interface RebuildBankConfig extends Config
 	@ConfigItem(
 		keyName = "untradeableAlwaysAllow",
 		name = "My unlock list",
-		description = "Untradeables that are always unlockable, one per line. Add a price to use with "
+		description = "Untradeables that are unlockable whatever the preset (unless Unlock cost is Locked), "
+			+ "one per line. Add a price to use with "
 			+ "Unlock cost 'Custom price', e.g.<br>Fire cape: 1m<br>Infernal cape: 5m<br>Graceful*<br>"
 			+ "A trailing * matches any ending. Items without a price cost the 'Cost for other items'.",
 		position = 13,

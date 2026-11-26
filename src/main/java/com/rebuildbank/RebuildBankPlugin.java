@@ -105,8 +105,11 @@ public class RebuildBankPlugin extends Plugin
 	private static final String SEPARATOR_TEXT = "<col=ff9040>Temporary Bank label</col>";
 	private static final int SEPARATOR_COLOR = 0x726451;
 	private static final String UNLOCK_OPTION = "Unlock";
-	/** {@link VarbitID#GE_NEWOFFER_TYPE}: 0 = buy offer, 1 = sell offer. */
-	private static final int GE_OFFER_SELL = 1;
+	/**
+	 * {@link VarbitID#GE_NEWOFFER_TYPE}: 0 = buy offer, 1 = sell offer (core's Item Stats
+	 * plugin shows its GE buy info on the same check).
+	 */
+	private static final int GE_OFFER_BUY = 0;
 	/** Every widget this plugin creates has a name starting with this. */
 	private static final String WIDGET_PREFIX = "<col=ff9040>Temporary Bank";
 	private static final String OWED_PREFIX = WIDGET_PREFIX + " owed ";
@@ -637,7 +640,7 @@ public class RebuildBankPlugin extends Plugin
 			return;
 		}
 		long cost = session.unlockFee(itemId, policy);
-		client.createMenuEntry(1)
+		client.getMenu().createMenuEntry(1)
 			.setOption(UNLOCK_OPTION)
 			.setTarget("<col=ff9040>" + itemManager.getItemComposition(itemId).getName() + "</col> <col=ffff00>("
 				+ (cost == 0 ? "free" : Amounts.shortFormat(cost) + " temp coins") + ")</col>")
@@ -730,7 +733,7 @@ public class RebuildBankPlugin extends Plugin
 	private void checkGeBuy(MenuOptionClicked e)
 	{
 		if (session == null || session.baselinePending || !config.limitGeBuys() || !tempViewActive()
-			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) == GE_OFFER_SELL)
+			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != GE_OFFER_BUY)
 		{
 			return;
 		}
@@ -1264,7 +1267,15 @@ public class RebuildBankPlugin extends Plugin
 				b.setSpriteId(SpriteID.Miscgraphics3.UNKNOWN_BUTTON_SQUARE_SMALL_SELECTED));
 			button.setOnMouseLeaveListener((JavaScriptCallback) ev ->
 				b.setSpriteId(SpriteID.Miscgraphics3.UNKNOWN_BUTTON_SQUARE_SMALL));
-			button.setOnOpListener((JavaScriptCallback) ev -> setViewEnabled(!config.showRebuildView()));
+			button.setOnOpListener((JavaScriptCallback) ev ->
+			{
+				if (session != null && session.paused)
+				{
+					chat("Your temporary bank is paused - press Resume in the side panel to see it again.", true);
+					return;
+				}
+				setViewEnabled(!config.showRebuildView());
+			});
 
 			// see-through gold layer over the stone in the temp view; no actions, so clicks go to the button
 			tint = universe.createChild(-1, WidgetType.RECTANGLE);

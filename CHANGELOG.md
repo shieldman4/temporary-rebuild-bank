@@ -3,7 +3,7 @@
 Each released version has a Git tag (e.g. `v1.0.0`) pointing at the exact code the Plugin Hub published.
 To look at or restore an old version, see "Backups and restoring" in the developer guide.
 
-## 1.1.0 (in testing, not released yet)
+## 1.1.0 (26 Nov 2026)
 
 ### Added
 - **Limit GE buys** setting (on by default). Confirming a Grand Exchange buy offer is blocked when it costs more than the coins you can spend: inventory coins + temporary bank coins (platinum tokens count as 1,000), minus coins still owed to the real bank. Sell offers are never blocked.
@@ -15,16 +15,19 @@ To look at or restore an old version, see "Backups and restoring" in the develop
 - **Clear debt** button, shown only when something is owed. It forgives owed items and unpaid costs after a confirmation, for debt made by mistake (e.g. Perdu or the GE taking coins from the real bank).
 
 ### Changed
-- "Always allow" and "Custom costs" are merged into one **My unlock list**: one item per line, with an optional price (`Fire cape: 1m`). Listed items are always unlockable, and their price is used with *Custom price*. "Always allow" is renamed to "My unlock list" and "Never allow" to "Never unlockable".
+- "Always allow" and "Custom costs" are merged into one **My unlock list**: one item per line, with an optional price (`Fire cape: 1m`). Listed items are unlockable whatever the preset (unless Unlock cost is Locked), and their price is used with *Custom price*. "Always allow" is renamed to "My unlock list" and "Never allow" to "Never unlockable".
 - Rune pouches are no longer offered automatically with *Only my unlock list*. Add them to the list.
+- The bank's view button explains that the run is paused instead of switching views while paused.
+- Uses `client.getMenu().createMenuEntry` instead of the deprecated `client.createMenuEntry`.
 
 ### Migration
-- Existing "Custom costs" entries are moved into My unlock list automatically. A name already in the list keeps the list's version.
+- Existing "Custom costs" entries are moved into My unlock list automatically. A name already in the list keeps the list's version, and a price from the old costs is never lost.
 - If "Show value, GP/hr and PKs" was off, net value, GP/hr, PK stats and the goal start off too.
 
 ### Notes
 - Coins the GE takes from the bank already came out of temporary bank coins first, with anything beyond that becoming owed. That hasn't changed and is now covered by a unit test.
-- Needs in-game confirmation: the buy/sell flag (`GE_NEWOFFER_TYPE`, assumed 1 = sell), and whether the GE takes bank coins at Confirm or when the offer fills.
+- Buy offers are detected with `GE_NEWOFFER_TYPE == 0`, the same check core's Item Stats plugin uses for its GE buy info. Anything else is never blocked.
+- Not yet confirmed in game: whether the GE takes bank coins at Confirm or when the offer fills. Either way, anything beyond the temp coins is tracked as owed.
 
 ## 1.0.0 (22 Nov 2026)
 - First Plugin Hub release (runelite/plugin-hub#20878).
