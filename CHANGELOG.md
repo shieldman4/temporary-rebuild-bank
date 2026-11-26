@@ -3,7 +3,7 @@
 Each released version has a Git tag (e.g. `v1.0.0`) pointing at the exact code the Plugin Hub published.
 To look at or restore an old version, see "Backups and restoring" in the developer guide.
 
-## 1.1.1 (in testing)
+## 1.1.1 (26 Nov 2026)
 
 ### Fixed
 - **Clearing debt no longer costs progress.** When a withdrawal is more than the temporary bank holds (e.g. Perdu or a shop paying from the real bank), the temporary bank's part is still used first, but it's now remembered. Clearing that debt gives it back, as far as the real bank still holds it. Debt repaid by depositing works as before.
