@@ -6,12 +6,14 @@ Your real bank is never touched. The plugin only changes what you see in the ban
 
 | Your temporary bank | Side panel with a goal |
 |---|---|
-| ![Temporary bank in the bank interface, with the view button next to the ?](images/temporary-bank.gif) | ![Side panel with a goal, time limit and stats](images/side-panel.gif) |
+| [![Temporary bank in the bank interface, with the view button next to the ?](images/temporary-bank.png)](images/temporary-bank.gif) | [![Side panel with a goal, time limit and stats](images/side-panel.png)](images/side-panel.gif) |
+
+*Click a picture to see it animated.*
 
 ## Features
 
 ### A fresh, empty bank
-<img src="images/getting-started.gif" alt="Starting a temporary bank from the side panel" align="right" width="200">
+<a href="images/getting-started.gif"><img src="images/getting-started.png" alt="Starting a temporary bank from the side panel" align="right" width="200"></a>
 
 - Press **Start new temporary bank** in the side panel (chest icon). Everything you own now counts as your hidden "real bank", and the bank interface shows only your temporary bank, laid out without gaps. The bank title shows its value. If your bank isn't open when you press Start, the starting point is recorded the next time you open it.
 - **Deposits** go into the temporary bank. **Withdrawals** come out of it first.
@@ -25,7 +27,7 @@ Your real bank is never touched. The plugin only changes what you see in the ban
 ### Untradeables
 Untradeables already in your bank sit **locked** below a divider at the bottom of the temporary bank. Right-click one and choose **Unlock** to move it into your temporary bank.
 
-<img src="images/untradeables.gif" alt="Temporary bank with locked untradeables below the divider" width="430">
+<a href="images/untradeables.gif"><img src="images/untradeables.png" alt="Temporary bank with locked untradeables below the divider" width="430"></a>
 
 - **Unlock cost**:
   - *Locked*: they can't be unlocked.
